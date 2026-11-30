@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>/* KOMATI — giao diện theo ảnh tham chiếu KiotViet: xanh dương chủ đạo, nền xám nhạt, thẻ trắng. */
+:root {
+  --blue: #0b5ed7;
+  --blue-dark: #0a4cb0;
+  --blue-light: #e8f0fe;
+  --bg: #f0f2f5;
+  --card: #ffffff;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --green: #16a34a;
+  --green-bg: #dcfce7;
+  --red: #dc2626;
+  --red-bg: #fee2e2;
+  --amber: #d97706;
+  --amber-bg: #fef3c7;
+  --radius: 12px;
+}
+* { box-sizing: border-box; }
+button, input, select, textarea { font-family: inherit; }
+body {
+  margin: 0;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+/* Chặn trang tràn ngang trên điện thoại (nội dung rộng hơn màn hình làm app
+   mở lên bị mất 2 bên, phải vuốt nhỏ lại mới vừa). overflow-x: clip giữ
+   nguyên được thanh topbar dính trên cùng; hidden là dự phòng cho trình
+   duyệt cũ chưa hiểu clip. */
+html, body { overflow-x: hidden; overflow-x: clip; }
+/* Dòng báo trống của bảng (VD: chưa có hóa đơn trong kỳ): hiện dạng khối
+   riêng, căn giữa theo màn hình — không nằm trong bảng rộng 640px nên
+   không bị lệch sang một bên trên điện thoại. */
+.empty-state { text-align: center; color: var(--muted); padding: 24px 16px; font-size: 14px; }
+/* Phân trang (tab Khách hàng): chỉ vẽ 50 dòng/trang nên mở tab nhanh dù có
+   hàng nghìn khách; nút chọn tất cả chỉ chọn trang đang xem. */
+.pager { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 8px 4px; }
+.pager[hidden] { display: none; }
+.pager button { border: 1px solid var(--line); background: #fff; color: var(--text); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; }
+.pager button:disabled { opacity: .45; cursor: default; }
+.pager .pager-info { font-size: 13px; color: var(--muted); min-width: 170px; text-align: center; }
+/* Bong bóng hướng dẫn khi kéo xuống để làm mới ở tab Đơn hàng. */
+.ptr-indicator { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; box-shadow: 0 2px 10px rgba(15,23,42,.15); z-index: 25; white-space: nowrap; }
+[hidden] { display: none !important; }
+.muted { color: var(--muted); font-size: 13px; }
+.error { color: var(--red); font-size: 13px; }
+h2 { font-size: 22px; margin: 0; }
+h3 { font-size: 16px; margin: 0; }
+
+/* ---------- Nút ---------- */
+.btn { border: none; border-radius: 8px; padding: 9px 14px; font-size: 14px; font-weight: 600; cursor: pointer; background: #eef2f7; color: var(--text); }
+.btn-primary { background: var(--blue); color: #fff; }
+.btn-primary:hover { background: var(--blue-dark); }
+.btn-outline { background: #fff; border: 1px solid var(--line); }
+.btn-danger { background: var(--red); color: #fff; }
+.btn-pos { background: var(--blue); color: #fff; }
+/* Nút Bán hàng nổi bật: khung vuông bo tròn, màu cam. */
+#posBtn { background: linear-gradient(135deg, #ff8a00, #f97316); border-radius: 12px; padding: 10px 18px; font-size: 15px; box-shadow: 0 2px 8px rgba(249, 115, 22, .45); }
+#posBtn:hover { background: linear-gradient(135deg, #f97316, #ea580c); }
+.logout-icon { width: 28px; height: 28px; vertical-align: middle; }
+.logout-icon-dark { filter: invert(1); }
+.topbar #logoutBtn { display: inline-flex; align-items: center; justify-content: center; }
+.btn-ghost { background: transparent; color: var(--muted); }
+.btn-block { width: 100%; padding: 12px; }
+.btn-sm { padding: 6px 10px; font-size: 13px; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ---------- Đăng nhập ---------- */
+.login-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(160deg, #0b5ed7, #083d8f); }
+.login-card { background: #fff; border-radius: 16px; padding: 32px 28px; width: 100%; max-width: 380px; box-shadow: 0 12px 40px rgba(0,0,0,.25); text-align: center; }
+.login-logo { width: 64px; height: 64px; margin: 0 auto 12px; border-radius: 16px; background: var(--blue); color: #fff; font-size: 36px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+.login-card h1 { margin: 0; font-size: 26px; letter-spacing: 2px; }
+.login-sub { color: var(--muted); margin: 6px 0 20px; font-size: 14px; }
+.login-card form { text-align: left; }
+.login-card label, .card label { display: block; margin: 12px 0; font-size: 14px; font-weight: 500; }
+.login-card input[type=text], .login-card input[type=password],
+.card input[type=text], .card input[type=number], .card input[type=date], .card input[type=tel], .card select, .card textarea,
+.modal-card input[type=text], .modal-card input[type=number], .modal-card input[type=date], .modal-card input[type=tel], .modal-card input[type=password], .modal-card select, .modal-card textarea {
+  width: 100%; padding: 10px 12px; margin-top: 5px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff;
+}
+/* Ô ngày (type=date) trên iOS Safari tự cao gần gấp đôi ô text dù cùng
+   padding và cỡ chữ — v70 chỉ đặt height thì chưa đủ vì iOS có thể bỏ
+   qua height của ô date. Khóa cả 4 thứ để ô luôn cao 40px như ô text:
+   height + min-height + line-height 40px + padding dọc 0 (chữ ngày vẫn
+   căn giữa dọc trong ô). Áp cho mọi ô date trong modal (HSD lô, HSD nhập
+   hàng, ngày trả nợ...). min-width: 0 để ô date co lại đúng cột, không
+   đẩy tràn ngang khỏi thẻ (định dạng ngày tiếng Việt dài nên nội dung
+   tối thiểu của ô date rộng hơn cột). v73 thêm max-width: 100% + width:
+   100% + box-sizing: border-box — kể cả khi iOS vẫn giữ chiều rộng tối
+   thiểu nội tại của ô date thì max-width cũng khóa hộp đúng bằng ô chứa. */
+.modal-card input[type=date] { height: 40px; min-height: 40px; line-height: 40px; padding-top: 0; padding-bottom: 0; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; }
+/* Track grid 1fr có giá trị tối thiểu tự động bằng nội dung rộng nhất
+   trong ô — ô date làm track phình ra và tràn khỏi thẻ trên điện thoại.
+   Cho các ô trong form-row của modal co lại đúng cột. */
+.modal-card .form-row > * { min-width: 0; }
+.remember, .check { display: flex !important; align-items: center; gap: 8px; font-weight: 400 !important; }
+.login-note { font-size: 12.5px; color: var(--muted); margin: 16px 0 0; }
+.login-version { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; text-align: center; }
+.password-wrap { position: relative; display: block; margin-top: 5px; }
+.password-wrap input { margin-top: 0 !important; padding-right: 42px !important; }
+.eye-btn { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: none; font-size: 18px; cursor: pointer; padding: 4px 6px; color: var(--muted); }
+.eye-btn svg { display: block; }
+
+/* ---------- Topbar ---------- */
+.topbar { background: var(--blue); color: #fff; position: sticky; top: 0; z-index: 20; }
+.topbar-inner { max-width: 1720px; margin: 0 auto; display: flex; align-items: center; gap: 16px; padding: 0 16px; height: 56px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 18px; letter-spacing: 1px; }
+.brand-mark { width: 32px; height: 32px; border-radius: 8px; background: #fff; color: var(--blue); display: flex; align-items: center; justify-content: center; font-size: 20px; }
+.topnav { display: flex; gap: 2px; flex: 1; overflow-x: auto; scrollbar-width: none; }
+.topnav::-webkit-scrollbar { display: none; }
+.nav-tab { background: transparent; border: none; color: rgba(255,255,255,.85); font-size: 14.5px; font-weight: 600; padding: 8px 13px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+.nav-tab:hover { background: rgba(255,255,255,.15); color: #fff; }
+.nav-tab.active { background: rgba(0,0,0,.25); color: #fff; }
+.topbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.bell { position: relative; cursor: pointer; font-size: 18px; }
+.bell b { position: absolute; top: -6px; right: -8px; background: var(--red); color: #fff; font-size: 10px; border-radius: 999px; padding: 1px 5px; }
+/* Bảng thông báo khi bấm chuông (v66): hiện cảnh báo HSD, chấm xanh cho
+   mục chưa xem, bấm 1 mục thì sang tab Hàng hóa và tìm mặt hàng đó. */
+.topbar-right { position: relative; }
+.notif-panel { position: absolute; top: 48px; right: 0; width: 380px; max-width: 92vw; max-height: 70vh; overflow: auto; background: #fff; color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.18); z-index: 30; text-align: left; }
+.notif-head { padding: 12px 16px 4px; font-size: 15px; }
+.notif-tabs { display: flex; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.notif-tab { padding: 8px 2px; font-size: 13.5px; font-weight: 600; color: var(--blue); border-bottom: 2px solid var(--blue); }
+.notif-tab .tab-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--red); margin-left: 2px; vertical-align: middle; }
+.notif-item { display: flex; gap: 10px; align-items: flex-start; padding: 12px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.notif-item:hover { background: #f8fafc; }
+.notif-ico { width: 36px; height: 36px; flex: none; display: flex; align-items: center; justify-content: center; background: #eef2f7; border-radius: 50%; font-size: 16px; }
+.notif-body { flex: 1; min-width: 0; }
+.notif-title { font-size: 13.5px; font-weight: 600; line-height: 1.35; }
+.notif-sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.notif-sub.expired { color: var(--red); font-weight: 600; }
+.notif-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--blue); margin-top: 6px; }
+.notif-empty { padding: 20px 16px; text-align: center; color: var(--muted); font-size: 13.5px; }
+.user-label { font-size: 13.5px; font-weight: 600; }
+.topbar .btn-ghost { color: #fff; font-size: 18px; padding: 6px 8px; }
+
+/* ---------- Bố cục chung ---------- */
+main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
+.page-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.period-picker { display: flex; gap: 8px; align-items: center; }
+.period-picker select, .period-picker input[type=date] { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
+.toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.toolbar input[type=search], .toolbar select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
+.toolbar input[type=search] { flex: 1; min-width: 200px; }
+/* Nút thả xuống sắp xếp ở tab Khách hàng: chiếm khoảng 1/4 chiều ngang ô tìm
+   kiếm trên máy tính; trên điện thoại xuống hàng riêng, rộng hết cỡ cho gọn. */
+#customerSort { flex: 0 0 210px; }
+/* Đầu tab Hàng hóa: 2 nhóm nút (hàng nút + Tạo mới/lọc nhóm) và ô tìm kiếm có nút quét.
+   display:contents để trên máy tính các nút vẫn xếp 1 hàng như cũ trong .head-actions. */
+.prod-btn-row, .prod-create-row { display: contents; }
+.head-actions select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
+.prod-search-wrap { position: relative; flex: 1; display: flex; }
+.prod-search-wrap input[type=search] { flex: 1; min-width: 0; padding-right: 44px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.card-head h3 { min-width: 0; }
+.table-card { padding: 0; overflow-x: auto; }
+.bulk-bar { display: flex; align-items: center; gap: 12px; background: var(--blue-light); border: 1px solid #bfd8fb; border-radius: 8px; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; }
+
+/* ---------- Dashboard ---------- */
+.stat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+.stat-grid-2 { grid-template-columns: repeat(2, 1fr); }
+.stat-grid-4 { grid-template-columns: repeat(4, 1fr); }
+.stat-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.stat-label { display: block; font-size: 13.5px; color: var(--muted); font-weight: 600; }
+.stat-card b { display: block; font-size: 26px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.stat-sub { display: block; font-size: 13px; color: var(--muted); margin-top: 4px; }
+.dash-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-items: start; }
+/* Cột trái (biểu đồ + Top 10) rộng bằng 3 ô thống kê, cột phải (Hoạt động
+   gần đây) rộng bằng đúng ô Hóa đơn — cùng lưới 4 cột với hàng thống kê. */
+.dash-col { display: grid; gap: 12px; grid-column: 1 / 4; }
+.dash-side { grid-column: 4; }
+.top10-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.alert { border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px; line-height: 1.5; }
+.alert-warn { background: var(--amber-bg); border: 1px solid #fcd34d; color: #92400e; }
+.bar-chart { display: flex; align-items: flex-end; gap: 6px; height: 180px; padding-top: 8px; overflow-x: auto; }
+.bar-col { flex: 1 0 14px; display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; }
+.bar-col .bar { width: 100%; max-width: 34px; background: var(--blue); border-radius: 4px 4px 0 0; min-height: 2px; }
+.bar-col .bar-lab { font-size: 11px; color: var(--muted); }
+.bar-col .bar-val { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Biểu đồ cột ngang Top 10: tên trái, cột ngang giữa, số tiền phải.
+   Luôn chia sẵn 10 dòng, dòng chưa có số liệu hiện mờ. */
+.hbar-row { display: grid; grid-template-columns: minmax(0, 180px) 1fr auto; gap: 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.hbar-row:last-child { border-bottom: none; }
+.hbar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbar-track { height: 16px; background: #eef2f7; border-radius: 99px; overflow: hidden; }
+.hbar-fill { display: block; height: 100%; border-radius: 99px; }
+.hbar-green { background: #7cb342; }
+.hbar-amber { background: #f7b500; }
+.hbar-val { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hbar-empty .hbar-name { color: var(--muted); }
+.activity { display: grid; gap: 10px; font-size: 14px; }
+.activity-item { display: flex; gap: 10px; align-items: flex-start; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.activity-item > div { min-width: 0; }
+.activity-item:last-child { border-bottom: none; }
+.activity-item .ico { font-size: 18px; }
+.activity-item .amt { margin-left: auto; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.activity-item .time { color: var(--muted); font-size: 12.5px; }
+
+/* ---------- Bảng ---------- */
+.tbl { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px; }
+/* Bảng gọn vừa màn hình (VD: Chi tiết trong ngày ở Sổ quỹ) — không ép chiều rộng tối thiểu. */
+.tbl.tbl-fit { min-width: 0; }
+.tbl th, .tbl td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.tbl th { background: #f8fafc; color: var(--muted); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.tbl td.num, .tbl th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.tbl .cb { width: 36px; }
+.tbl tr:hover td { background: #f8fafc; }
+.pname { font-weight: 600; }
+.psub { color: var(--muted); font-size: 12.5px; }
+.thumb { width: 40px; height: 40px; border-radius: 8px; object-fit: cover; background: var(--blue-light); display: inline-flex; align-items: center; justify-content: center; font-size: 18px; }
+.thumb img { width: 100%; height: 100%; border-radius: 8px; object-fit: cover; }
+.badge { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; }
+.badge-green { background: var(--green-bg); color: var(--green); }
+.badge-red { background: var(--red-bg); color: var(--red); }
+.badge-amber { background: var(--amber-bg); color: var(--amber); }
+.badge-gray { background: #eef2f7; color: var(--muted); }
+.badge-blue { background: var(--blue-light); color: var(--blue); }
+.link-btn { background: none; border: none; color: var(--blue); font-weight: 600; cursor: pointer; padding: 4px 6px; font-size: 14px; }
+
+/* ---------- Modal ---------- */
+.modal { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+.modal[hidden] { display: none; }
+.modal-card { background: #fff; border-radius: 14px; padding: 20px; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+/* Khóa cuộn trang sau lưng khi modal mở (điện thoại): vuốt chỉ cuộn nội
+   dung trong modal-card, không kéo màn hình chính phía sau; chặn cuộn
+   lan từ modal sang trang khi đã tới đầu/cuối modal. */
+body.modal-open { overflow: hidden; }
+.modal, .modal-card { overscroll-behavior: contain; }
+.modal-card.wide { max-width: 720px; }
+.modal-card.xl { max-width: 1080px; }
+.modal-card h3 { margin: 0 0 6px; font-size: 18px; }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+/* ---------- Thông báo nhỏ giữa màn hình (thay alert() trình duyệt) ---------- */
+.toast { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; background: rgba(15,23,42,.35); pointer-events: none; padding: 16px; }
+.toast[hidden] { display: none; }
+.toast-card { pointer-events: auto; background: #fff; border-radius: 12px; padding: 20px 24px; min-width: 280px; max-width: 90vw; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+.toast-card p { margin: 0 0 16px; font-size: 15px; line-height: 1.5; white-space: pre-line; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.perm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin-top: 8px; }
+.perm-grid label { display: flex !important; align-items: center; gap: 8px; font-weight: 400 !important; margin: 4px 0 !important; }
+.file-row { display: flex; gap: 10px; align-items: center; margin-top: 6px; }
+.logo-preview { width: 56px; height: 56px; object-fit: contain; border: 1px solid var(--line); border-radius: 8px; }
+/* Nút X nằm ngay góc trên-phải ảnh logo vừa tải lên, bấm để xóa ảnh. */
+.logo-preview-wrap { position: relative; display: inline-block; }
+.logo-preview-wrap[hidden] { display: none; }
+.logo-remove-btn { position: absolute; top: -8px; right: -8px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid #e5e7eb; background: #fff; color: #dc2626; font-size: 12px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(15,23,42,.25); padding: 0; }
+/* Thành phần của giỏ combo trong hóa đơn (chỉ nhân viên thấy). */
+.bundle-comps { margin: 2px 0 6px; padding: 6px 8px; background: #f8fafc; border: 1px dashed var(--line); border-radius: 8px; }
+/* Ô chọn lô date dưới dòng hàng trong hóa đơn (v55). */
+.lot-qtys { margin-top: 6px; padding: 6px 8px; background: #f8fafc; border: 1px dashed var(--line); border-radius: 8px; display: flex; flex-direction: column; gap: 6px; }
+.lot-qty-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.lot-qty-info { display: flex; flex-direction: column; min-width: 0; line-height: 1.4; }
+.lot-qty-name { font-weight: 600; color: var(--text); white-space: nowrap; }
+.lot-qty-left { font-size: 12px; }
+/* Ô số lượng từng lô thu gọn (nút 24px, ô nhập 44px) — tiền tố .pos-cart
+   để thắng quy tắc width:100% chung của .card (cùng lỗi như v59). */
+.pos-cart .lot-qty-row .qty-group { flex: none; gap: 4px; }
+.pos-cart .lot-qty-row .qty-btn { width: 24px; height: 24px; flex: none; font-size: 14px; }
+.pos-cart .lot-qty-row .qty-input { width: 44px; min-width: 0; flex: none; padding: 3px 2px; margin-top: 0; font-size: 14px; }
+.bundle-comp { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); padding: 2px 0; }
+.comp-pick { display: block; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; margin-top: 6px; cursor: pointer; font-size: 14px; }
+.comp-pick:hover { background: #f1f5f9; }
+.bundle-comp .comp-amt { margin-left: auto; color: var(--text); white-space: nowrap; }
+.bundle-total { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; padding-top: 4px; margin-top: 4px; border-top: 1px dashed var(--line); }
+
+/* ---------- POS ---------- */
+.pos-layout { display: grid; grid-template-columns: 1fr 440px; gap: 14px; align-items: start; }
+.pos-search { display: flex; gap: 8px; margin-bottom: 10px; }
+.pos-search-wrap { position: relative; flex: 1; display: flex; }
+.pos-search input { flex: 1; width: 100%; padding: 10px 44px 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
+/* Nút quét mã vạch nằm một bên góc trong ô tìm kiếm. */
+.scan-btn { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); background: none; border: none; padding: 6px; cursor: pointer; border-radius: 8px; }
+.scan-btn:active { background: #eef2f7; }
+.scan-icon { width: 24px; height: 24px; display: block; }
+.pos-search select { padding: 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
+.pos-customer-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; font-size: 14px; flex-wrap: wrap; }
+.pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.pos-item { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px; cursor: pointer; text-align: left; }
+.pos-item:hover { border-color: var(--blue); }
+/* Thẻ nhân viên: 3 trường trên 1 hàng, Quyền nằm dưới, chia đều. */
+.emp-card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+.emp-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.emp-field > span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 2px; }
+.emp-field > b { font-size: 14.5px; overflow-wrap: break-word; }
+.emp-perms { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.emp-perms > span { display: block; color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+.perm-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.perm-chips .badge { display: block; text-align: center; padding: 6px 10px; font-size: 13px; }
+.emp-actions { display: flex; justify-content: flex-end; gap: 16px; margin-top: 12px; }
+/* Máy tính: thẻ nhân viên chia 2 bên — trái 2 dòng (nhãn trên, giá trị dưới), phải Quyền chia 2 dòng đều. Điện thoại giữ nguyên như cũ. */
+@media (min-width: 721px) {
+  .emp-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 24px; align-items: start; }
+  .emp-fields { grid-column: 1; grid-row: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto; grid-auto-flow: column; gap: 2px 14px; }
+  .emp-field { display: contents; }
+  .emp-perms { grid-column: 2; grid-row: 1; margin-top: 0; border-top: none; border-left: 1px solid var(--line); padding-top: 0; padding-left: 24px; }
+  .perm-chips { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .emp-actions { grid-column: 1 / -1; margin-top: 8px; }
+}
+.pos-item.out { opacity: .55; }
+.pos-item .thumb { display: flex; align-items: center; justify-content: center; width: 100%; height: 64px; border-radius: 8px; margin-bottom: 6px; background: #f1f5f9; font-size: 28px; overflow: hidden; }
+.pos-item .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pos-item .pinfo { display: block; }
+.pos-item .pname { font-size: 13.5px; display: block; min-height: 36px; }
+.pos-item .pcode { display: block; color: var(--muted); font-size: 12px; }
+.pos-item .pprice { display: block; color: var(--blue); font-weight: 700; font-size: 15px; }
+.pos-item .pstock { display: block; color: var(--muted); font-size: 12px; }
+.pos-cart { position: sticky; top: 72px; }
+/* Thanh tìm hàng phía trên hóa đơn — chỉ hiện trên điện thoại (màn hình hóa đơn). */
+.pos-bill-search { display: none; width: 100%; text-align: left; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #f8fafc; color: var(--muted); font-size: 15px; cursor: pointer; margin-bottom: 10px; }
+.pos-cust { position: relative; margin-bottom: 8px; }
+.pos-cust > input { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14.5px; }
+.pos-cust-results { position: absolute; left: 0; right: 0; top: calc(100% + 4px); background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(15,23,42,.15); z-index: 20; max-height: 260px; overflow: auto; }
+.pos-cust-results button { display: block; width: 100%; text-align: left; background: none; border: none; padding: 10px 12px; cursor: pointer; font-size: 14px; border-bottom: 1px solid #f1f5f9; }
+.pos-cust-results button:hover { background: #f8fafc; }
+.pos-cust-results button.add-new { color: var(--blue); font-weight: 700; }
+.pos-cust-picked { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 14px; }
+.pos-cust-picked .debt { color: var(--red); font-weight: 700; margin-left: 6px; }
+.pay-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.pay-box { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; font-size: 13.5px; font-weight: 700; color: #334155; }
+.pay-box.selected { border-color: var(--blue); background: #eff6ff; color: var(--blue); }
+.pos-summary .mini-input { width: 140px; min-width: 0; text-align: right; }
+.inline-ctl { display: inline-flex; gap: 6px; align-items: center; }
+.inline-ctl .mini-input { width: 140px; min-width: 0; text-align: right; }
+.seg-toggle { display: inline-flex; background: #eef2f7; border: 1px solid var(--line); border-radius: 999px; padding: 2px; overflow: hidden; flex-shrink: 0; }
+.seg-btn { border: none; background: transparent; padding: 7px 12px; font-size: 13.5px; font-weight: 700; color: #64748b; cursor: pointer; border-radius: 999px; }
+.seg-btn.selected { background: var(--blue); color: #fff; box-shadow: 0 1px 4px rgba(11, 94, 215, .35); }
+.lots-box { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-top: 10px; }
+.lots-box .tbl td, .lots-box .tbl th { padding: 6px 8px; }
+.units-box { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-top: 10px; }
+.unit-row { display: grid; grid-template-columns: 1fr 120px 130px 32px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.unit-row input { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; }
+.unit-row .pu-price { background: #f8fafc; font-weight: 700; text-align: right; color: var(--ink); }
+.unit-row .unit-label { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.unit-qty-wrap { display: flex; gap: 4px; align-items: center; }
+.unit-head { font-size: 12.5px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+.unit-head span { padding: 0 2px; }
+.sc-lot td { background: #f8fafc; font-size: 13px; }
+.sc-prod td { font-weight: 600; background: #fff; }
+.pos-lines { max-height: 52vh; overflow-y: auto; display: grid; gap: 8px; margin: 10px 0; }
+.pos-line { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
+.pos-line .ln-top { display: flex; justify-content: space-between; gap: 8px; }
+.pos-line .ln-ctl { display: flex; gap: 6px; align-items: center; justify-content: space-between; flex-wrap: nowrap; margin-top: 6px; }
+.qty-group, .ln-actions { display: flex; gap: 6px; align-items: center; }
+.ln-actions .btn { white-space: nowrap; }
+.qty-btn { width: 28px; height: 28px; border-radius: 6px; border: 1px solid var(--line); background: #fff; font-size: 16px; cursor: pointer; }
+.qty-input { width: 68px; min-width: 0; text-align: center; font-size: 16px; font-weight: 800; padding: 4px 2px; border: 1px solid var(--line); border-radius: 6px; }
+.qty-input::-webkit-outer-spin-button, .qty-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.qty-input { -moz-appearance: textfield; appearance: textfield; }
+.paid-suggest { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 2px 0 6px; }
+.suggest-chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 5px 10px; font-size: 13px; font-weight: 700; color: var(--blue); cursor: pointer; }
+.suggest-chip:hover { background: #e8f0fe; }
+.mini-input { width: 90px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; }
+select.mini-input { width: auto; }
+.pos-summary .row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+.pos-summary .row > span:first-child { white-space: nowrap; }
+.pos-summary .row.total { font-size: 17px; font-weight: 800; border-bottom: none; }
+.pos-summary .row.total b { color: var(--blue); font-size: 20px; }
+.pos-actions { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-top: 12px; }
+.pos-actions .btn { padding: 12px 8px; font-size: 15px; }
+
+/* ---------- In ấn ---------- */
+.print-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.receipt-preview { width: 300px; margin: 0 auto; border: 1px dashed var(--line); padding: 12px; font-size: 12px; background: #fff; }
+
+/* ---------- Bottom nav (mobile) ---------- */
+.bottomnav { display: none; position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); z-index: 30; padding-bottom: env(safe-area-inset-bottom); }
+.bn-tab { flex: 1; background: none; border: none; padding: 8px 0 6px; font-size: 18px; color: var(--muted); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; transition: transform .15s ease, color .15s ease; }
+.bn-tab span { font-size: 11px; font-weight: 600; white-space: nowrap; }
+/* Nút đang mở to lên một chút để biết đang ở tab nào. */
+.bn-tab.active { color: var(--blue); transform: scale(1.15); }
+
+/* ---------- Hóa đơn in 80mm ---------- */
+#receiptPrint { display: none; }
+@media print {
+  body * { visibility: hidden; }
+  #receiptPrint, #receiptPrint * { visibility: visible; }
+  #receiptPrint { display: block; position: absolute; left: 0; top: 0; width: 80mm; font-size: 12px; color: #000; background: #fff; }
+}
+.receipt { width: 80mm; padding: 4mm 2mm; font-size: 12px; color: #000; }
+.receipt h4 { text-align: center; margin: 2px 0; font-size: 14px; }
+.receipt .c { text-align: center; }
+.receipt .r { display: flex; justify-content: space-between; }
+.receipt hr { border: none; border-top: 1px dashed #000; margin: 6px 0; }
+.receipt table { width: 100%; font-size: 12px; border-collapse: collapse; }
+.receipt td, .receipt th { padding: 2px 0; text-align: left; }
+.receipt td:last-child, .receipt th:last-child { text-align: right; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 960px) {
+  .dash-grid { grid-template-columns: 1fr; }
+  .dash-col, .dash-side { grid-column: auto; }
+  .top10-row { grid-template-columns: 1fr; }
+  .pos-layout { grid-template-columns: 1fr; }
+  .pos-cart { position: static; }
+  .print-grid { grid-template-columns: 1fr; }
+  .stat-grid, .stat-grid-4 { grid-template-columns: repeat(2, 1fr); }
+  /* Điện thoại: Bán hàng chỉ hiện 1 màn hình — chọn hàng HOẶC hóa đơn. */
+  #view-pos.pos-m-bill .pos-products { display: none; }
+  #view-pos.pos-m-pick .pos-cart { display: none; }
+  .pos-bill-search { display: block; }
+  /* Danh sách hàng hóa dạng dòng (1 cột) cho dễ chọn trên điện thoại. */
+  .pos-grid { grid-template-columns: 1fr; }
+  .pos-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+  .pos-item .thumb { width: 56px; height: 56px; flex: none; margin-bottom: 0; font-size: 24px; }
+  .pos-item .pinfo { flex: 1; min-width: 0; }
+  .pos-item .pname { min-height: 0; }
+}
+@media (max-width: 720px) {
+  .topnav { display: none; }
+  .bottomnav { display: flex; }
+  .topbar-right .user-label { display: none; }
+  .topbar-inner { gap: 8px; padding: 0 10px; }
+  #posBtn { padding: 8px 12px; font-size: 14px; }
+  main { padding: 12px 12px 90px; }
+  .stat-grid b { font-size: 21px; }
+  .form-row { grid-template-columns: 1fr; }
+  .perm-grid { grid-template-columns: 1fr; }
+  .tbl { min-width: 640px; }
+  .tbl-fit th, .tbl-fit td { padding: 8px 6px; font-size: 13px; }
+  .tbl-fit td.num, .tbl-fit th.num { white-space: nowrap; }
+  /* Điện thoại: ô nhập chữ đủ 16px để iPhone không tự phóng to trang mỗi
+     khi chạm vào ô tìm kiếm (ô tìm Bán hàng trước đây chỉ 15px nên chạm
+     vào là trang bị zoom, mở app lên thấy mất 2 bên). */
+  input, select, textarea { font-size: 16px !important; }
+  /* Điện thoại: 4 ô thống kê thành 2 cột cho thoáng; biểu đồ full chiều rộng. */
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .dash-grid { grid-template-columns: 1fr; }
+  .dash-col { grid-column: 1 / -1; }
+  /* Điện thoại: đầu tab Khách hàng — 3 nút Import / Tải file / + Khách hàng
+     bóp gọn thành 1 hàng. */
+  #view-customers .head-actions { flex-wrap: nowrap; }
+  #view-customers .head-actions .btn { flex: 1 1 0; min-width: 0; padding: 8px 6px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Điện thoại: nút thả xuống sắp xếp khách hàng xuống hàng riêng, rộng hết cỡ. */
+  #customerSort { flex: 1 1 100%; }
+  /* Điện thoại: biểu đồ gọn lại cho cân với 4 ô thống kê phía trên, vừa màn hình. */
+  .bar-chart { height: 120px; gap: 2px; overflow-x: visible; }
+  .bar-col { flex: 1 1 0; min-width: 0; }
+  /* Điện thoại: ẩn Top 10 và Hoạt động gần đây cho gọn màn hình tổng quan. */
+  .dash-hide-mobile { display: none; }
+  /* Điện thoại: khung cảnh báo HSD chỉ còn tên + trạng thái + tồn kho —
+     ẩn phần đếm nhóm và câu nhắc cuối cho gọn màn hình nhỏ (v67). */
+  .expiry-lead, .expiry-tail { display: none; }
+  /* Điện thoại: đầu tab Hàng hóa — 6 nút thành 3 hàng đều 2 cột; ô tìm kiếm
+     2/3 + trình thả xuống chọn nhóm 1/3 nằm chung 1 hàng cho gọn (v67). */
+  #view-products .page-head { display: block; }
+  #view-products .head-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  #view-products .head-actions .btn { width: 100%; }
+  #view-products .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+  #view-products .prod-search-wrap { flex: 2 1 0; min-width: 0; }
+  #view-products #productCategoryFilter { flex: 1 1 0; min-width: 0; width: auto; }
+  #view-products #productCount { flex: 1 1 100%; margin-top: 0; }
+}
+
+/* Phiếu nhập hàng nhiều mặt hàng (v49) */
+.si-result { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; cursor: pointer; margin-top: 4px; font-size: 14px; }
+.si-result:hover { background: #eff6ff; border-color: var(--blue); }
+.si-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+.si-main { display: grid; grid-template-columns: minmax(0, 1fr) 90px 100px 130px 100px 28px; gap: 10px; align-items: center; }
+.si-main .si-name { min-width: 0; }
+.si-main label { font-size: 12px; color: var(--muted); display: block; }
+.si-main .si-unit, .si-main .si-qty, .si-main .si-cost { width: 100%; margin-top: 2px; }
+.si-main .si-amt { text-align: right; white-space: nowrap; }
+/* Dòng nhập lô + HSD dưới mỗi mặt hàng (v56): mờ sẵn, tích "Hàng có HSD"
+   mới sáng lên để điền. */
+.si-lotrow { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; padding: 6px 8px; background: #f8fafc; border: 1px dashed var(--line); border-radius: 8px; }
+.si-lotrow.off { opacity: .45; }
+.si-lotrow label { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.si-lotrow .si-hsd-check { font-weight: 600; color: var(--text); }
+/* Ô chọn lô tối đa 340px (không kéo dài cả dòng), ô tên lô bằng ô HSD
+   (140px) để chữ "Hạn sử dụng" nằm vừa 1 dòng — v59. Tiền tố .modal-card
+   để thắng quy tắc width:100% chung của modal. */
+.modal-card .si-lotrow .si-lot-label { flex: 1 1 320px; max-width: 340px; min-width: 0; }
+.modal-card .si-lotrow .si-lot-sel { width: auto; flex: 1; min-width: 0; }
+.modal-card .si-lotrow .si-lot-new { width: 140px; }
+.modal-card .si-lotrow .si-expiry { width: 140px; }
+@media (max-width: 720px) {
+  .si-main { grid-template-columns: minmax(0, 1fr) 70px 84px; gap: 6px; }
+  .si-result { flex-direction: column; gap: 2px; }
+  .modal-card .si-lotrow .si-lot-label { flex: 1 1 100%; max-width: none; }
+}
+
+</style></head>
+<body>
+<div class="modal" id="modal">
+  <div class="modal-card wide" id="modalCard">
+    <h3>Sửa hàng hóa</h3>
+    <form id="productForm">
+      <div class="form-row"><label>Mã hàng<input name="code" type="text" value=""></label><label>Nhóm hàng<span style="display:flex;gap:6px"><select name="categoryId"><option>Trái cây nhập khẩu</option></select><button type="button" class="btn btn-outline">+</button></span></label></div>
+      <label>Tên hàng<input name="name" type="text" value="Bánh Xốp Socola"></label>
+      <label>Tồn kho hiện tại<input name="stock" type="number" value="0"></label>
+      <div class="lots-box">
+        <label class="check" style="font-weight:700"><input name="hasLots" type="checkbox" checked> Lô hàng &amp; hạn sử dụng</label>
+        <div id="pfLotsWrap">
+          <table class="tbl" style="min-width:0"><thead><tr><th>Mã lô</th><th>Hạn sử dụng</th><th class="num">Số lượng</th><th></th></tr></thead><tbody><tr><td colspan="4">Chưa có lô nào — hàng không theo dõi hạn sử dụng.</td></tr></tbody></table>
+          <div class="form-row" style="margin-top:8px">
+            <label>Mã lô mới<input id="pfLotCode" type="text" placeholder="VD: Lô 26/12"></label>
+            <label>HSD<input id="pfLotExp" type="date"></label>
+            <label>Số lượng<input id="pfLotQty" type="number" min="0" step="0.01"></label>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm">＋ Thêm lô</button>
+          <p class="muted">Tồn kho = tổng các lô: 0 Cái</p>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+<pre id="measure">pending</pre>
+<script>
+window.addEventListener('load', () => {
+  const out = {};
+  for (const id of ['pfLotCode','pfLotExp','pfLotQty']) {
+    const el = document.getElementById(id);
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    out[id] = {w: +r.width.toFixed(1), x: +r.x.toFixed(1), cssWidth: cs.width, minWidth: cs.minWidth, maxWidth: cs.maxWidth, boxSizing: cs.boxSizing, appearance: cs.appearance, webkitAppearance: cs.webkitAppearance, scrollW: el.scrollWidth};
+    const lr = el.parentElement.getBoundingClientRect();
+    out[id+'_label'] = {w: +lr.width.toFixed(1), x: +lr.x.toFixed(1)};
+  }
+  const row = document.querySelectorAll('.form-row')[1].getBoundingClientRect();
+  out.formRow = {w: +row.width.toFixed(1), x: +row.x.toFixed(1)};
+  const box = document.querySelector('.lots-box').getBoundingClientRect();
+  out.lotsBox = {w: +box.width.toFixed(1), x: +box.x.toFixed(1)};
+  const card = document.getElementById('modalCard').getBoundingClientRect();
+  out.modalCard = {w: +card.width.toFixed(1), x: +card.x.toFixed(1)};
+  out.viewport = {w: window.innerWidth};
+  document.getElementById('measure').textContent = JSON.stringify(out, null, 1);
+  if (window.parent !== window) parent.postMessage({type: 'hsd-measure', data: out}, '*');
+});
+</script>
+</body></html>
