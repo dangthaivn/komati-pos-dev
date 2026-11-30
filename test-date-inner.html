@@ -487,9 +487,11 @@ select.mini-input { width: auto; }
   .modal-card .si-lotrow .si-lot-label { flex: 1 1 100%; max-width: none; }
 }
 
-/* TEST v74 candidate: an bieu tuong lich cua o date trong modal — nghi ngo
-   chinh no lam o date rong hon ~20px so voi cac o khac tren iOS. */
-.modal-card input[type=date]::-webkit-calendar-picker-indicator { display: none; }
+/* TEST v74 candidate: bo han giao dien mac dinh cua o date — iOS giu rong
+   toi thieu noi tai cua o date (noi dung ngay dai hon hop ~24px) nen
+   max-width khong khoa duoc; appearance:none lam o date thanh hop thuong,
+   rong tuan theo CSS. Picker ngay van mo khi cham (theo kieu input). */
+.modal-card input[type=date] { -webkit-appearance: none; appearance: none; }
 </style></head>
 <body>
 <div class="modal" id="modal">
