@@ -80,6 +80,26 @@ h3 { font-size: 16px; margin: 0; }
 .modal-card input[type=text], .modal-card input[type=number], .modal-card input[type=date], .modal-card input[type=tel], .modal-card input[type=password], .modal-card select, .modal-card textarea {
   width: 100%; padding: 10px 12px; margin-top: 5px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff;
 }
+/* Ô ngày (type=date) trên iOS Safari tự cao gần gấp đôi ô text dù cùng
+   padding và cỡ chữ — v70 chỉ đặt height thì chưa đủ vì iOS có thể bỏ
+   qua height của ô date. Khóa cả 4 thứ để ô luôn cao 40px như ô text:
+   height + min-height + line-height 40px + padding dọc 0 (chữ ngày vẫn
+   căn giữa dọc trong ô). Áp cho mọi ô date trong modal (HSD lô, HSD nhập
+   hàng, ngày trả nợ...). min-width: 0 để ô date co lại đúng cột, không
+   đẩy tràn ngang khỏi thẻ (định dạng ngày tiếng Việt dài nên nội dung
+   tối thiểu của ô date rộng hơn cột). v73 thêm max-width: 100% + width:
+   100% + box-sizing: border-box — kể cả khi iOS vẫn giữ chiều rộng tối
+   thiểu nội tại của ô date thì max-width cũng khóa hộp đúng bằng ô chứa.
+   v74 thêm -webkit-appearance: none + appearance: none: iOS giữ chiều
+   rộng tối thiểu nội tại của ô date vì nó vẽ ô date bằng điều khiển gốc
+   (nội dung ngày dài hơn hộp ~24px, đo được scrollW 290 so với 266 của
+   ô text); bỏ giao diện gốc thì ô date thành hộp thường, rộng tuân theo
+   CSS. Ô vẫn là type=date nên chạm vào vẫn mở bảng chọn ngày của iOS. */
+.modal-card input[type=date] { height: 40px; min-height: 40px; line-height: 40px; padding-top: 0; padding-bottom: 0; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; -webkit-appearance: none; appearance: none; }
+/* Track grid 1fr có giá trị tối thiểu tự động bằng nội dung rộng nhất
+   trong ô — ô date làm track phình ra và tràn khỏi thẻ trên điện thoại.
+   Cho các ô trong form-row của modal co lại đúng cột. */
+.modal-card .form-row > * { min-width: 0; }
 .remember, .check { display: flex !important; align-items: center; gap: 8px; font-weight: 400 !important; }
 .login-note { font-size: 12.5px; color: var(--muted); margin: 16px 0 0; }
 .login-version { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; text-align: center; }
@@ -209,7 +229,12 @@ main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
 /* ---------- Modal ---------- */
 .modal { position: fixed; inset: 0; background: rgba(15,23,42,.5); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
 .modal[hidden] { display: none; }
-.modal-card { background: #fff; border-radius: 14px; padding: 20px; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; }
+.modal-card { background: #fff; border-radius: 14px; padding: 20px; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+/* Khóa cuộn trang sau lưng khi modal mở (điện thoại): vuốt chỉ cuộn nội
+   dung trong modal-card, không kéo màn hình chính phía sau; chặn cuộn
+   lan từ modal sang trang khi đã tới đầu/cuối modal. */
+body.modal-open { overflow: hidden; }
+.modal, .modal-card { overscroll-behavior: contain; }
 .modal-card.wide { max-width: 720px; }
 .modal-card.xl { max-width: 1080px; }
 .modal-card h3 { margin: 0 0 6px; font-size: 18px; }

@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v67-dev";
+const APP_VERSION = "v74-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -48,9 +48,12 @@ function openModal(html, wide = false, opts = {}) {
   card.innerHTML = html;
   modalLocked = !!opts.lock;
   m.hidden = false;
+  // Khóa cuộn màn hình sau lưng modal (điện thoại): vuốt chỉ cuộn nội
+  // dung trong modal, không kéo trang chính phía sau.
+  document.body.classList.add("modal-open");
   return card;
 }
-function closeModal() { modalLocked = false; $("#modal").hidden = true; $("#modalCard").innerHTML = ""; }
+function closeModal() { modalLocked = false; document.body.classList.remove("modal-open"); $("#modal").hidden = true; $("#modalCard").innerHTML = ""; }
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal" && !modalLocked) closeModal(); });
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !modalLocked) closeModal(); });
 function confirmBox(title, text, okLabel = "Xóa", okClass = "btn-danger") {
@@ -659,7 +662,7 @@ function productFormHTML(p) {
     <div id="pfDupWarn"></div>
     <label>Tên hàng<input name="name" type="text" required value="${esc(p?.name || "")}"></label>
     <label class="check"><input name="isBundle" type="checkbox" ${p?.isBundle ? "checked" : ""}> Gồm nhiều thành phần (Combo — đóng gói)</label>
-    <p class="muted" style="margin:2px 0 8px">Giỏ/hộp quà làm theo đơn khách đặt: không có tồn kho riêng, nhóm hàng tự về "Combo - đóng gói". Thành phần sẽ do nhân viên chọn lúc bán hàng, giá vốn giỏ tính từ thành phần. Tick vào thì tồn kho/lô cũ của mặt hàng này sẽ bỏ.</p>
+    <p class="muted" style="margin:2px 0 8px">Giỏ quà làm theo đơn: không có tồn riêng, thành phần chọn lúc bán. Tick vào sẽ bỏ tồn kho/lô cũ.</p>
     <label>Ảnh hàng hóa
       <span class="file-row"><input type="file" id="productImageInput" accept="image/*" hidden>
       <button type="button" class="btn btn-outline" id="productImageBtn">Chọn ảnh</button>
@@ -667,8 +670,8 @@ function productFormHTML(p) {
       <input type="hidden" name="image" value="">
     </label>
     <div class="form-row">
-      <label>Giá vốn<input name="costPrice" type="number" min="0" required value="${p?.costPrice ?? ""}"></label>
-      <label>Giá bán<input name="price" type="number" min="0" required value="${p?.price ?? ""}"></label>
+      <label>Giá vốn<input name="costPrice" type="text" inputmode="numeric" required value="${p?.costPrice != null ? fmt(p.costPrice) : ""}"></label>
+      <label>Giá bán<input name="price" type="text" inputmode="numeric" required value="${p?.price != null ? fmt(p.price) : ""}"></label>
     </div>
     <div class="form-row">
       <label>Đơn vị tính cơ bản<input name="unit" type="text" required value="${esc(p?.unit || "Cái")}"></label>
@@ -676,14 +679,14 @@ function productFormHTML(p) {
     </div>
     <div class="units-box">
       <label style="font-weight:700">Đơn vị tính phụ</label>
-      <p class="muted" style="margin:2px 0 8px">VD: Thùng = 20 Kg, giá tự nhân theo giá bán (30.000đ × 20 = 600.000đ). Đơn vị sau số lượng tự lấy theo Đơn vị tính cơ bản.</p>
+      <p class="muted" style="margin:2px 0 8px">VD: Thùng = 20 Kg, giá Thùng = giá bán × 20.</p>
       <div class="unit-row unit-head"><span>Tên gọi</span><span>Số lượng</span><span>Số tiền</span><span></span></div>
       <div id="pfUnits"></div>
       <button type="button" class="btn btn-outline btn-sm" id="pfAddUnit">＋ Thêm đơn vị phụ</button>
     </div>
     <div class="lots-box">
-      <label style="font-weight:700">Lô hàng &amp; hạn sử dụng</label>
-      <p class="muted" style="margin:2px 0 8px">Mỗi lần nhập hàng thêm 1 lô (mã lô, hạn sử dụng, số lượng). Tồn kho = tổng số lượng các lô. Khi bán, app trừ lô sắp hết hạn trước.</p>
+      <label class="check" style="font-weight:700"><input name="hasLots" type="checkbox" ${((p?.lots?.length || 0) > 0 || p?.expiryDate) ? "checked" : ""}> Lô hàng &amp; hạn sử dụng</label>
+      <div id="pfLotsWrap">
       <table class="tbl" style="min-width:0"><thead><tr><th>Mã lô</th><th>Hạn sử dụng</th><th class="num">Số lượng</th><th></th></tr></thead>
       <tbody id="pfLots"></tbody></table>
       <div class="form-row" style="margin-top:8px">
@@ -693,6 +696,7 @@ function productFormHTML(p) {
       </div>
       <button type="button" class="btn btn-outline btn-sm" id="pfAddLot">＋ Thêm lô</button>
       <p class="muted" id="pfLotTotal" style="margin:8px 0 0"></p>
+      </div>
     </div>
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" id="pfCancel">Hủy</button>
@@ -710,13 +714,24 @@ function openProductForm(p) {
     const total = formLots.reduce((s, l) => s + (parseFloat(l.qty) || 0), 0);
     $("#pfLotTotal", card).textContent = `Tồn kho = tổng các lô: ${total} ${unitVal()}`;
     const stockInput = card.querySelector('[name="stock"]');
-    stockInput.disabled = formLots.length > 0;
+    // Chỉ khóa ô Tồn kho khi đang bật theo dõi lô VÀ đã có lô; tắt ô tích
+    // thì mở lại ô Tồn kho với đúng tổng cũ (lưu sẽ giữ nguyên số đó).
+    stockInput.disabled = hasLotsBox.checked && formLots.length > 0;
     if (formLots.length) stockInput.value = total;
   }
-  drawLots();
+  // Ô tích "Lô hàng & HSD": tắt thì ẩn toàn bộ nội dung lô bên dưới cho
+  // gọn màn hình; bật lại thì hiện ra, các lô đã nhập vẫn còn nguyên
+  // (chỉ khi bấm Lưu mới chốt việc bỏ lô).
+  const hasLotsBox = card.querySelector('[name="hasLots"]');
+  function syncLotsUI() {
+    $("#pfLotsWrap", card).style.display = hasLotsBox.checked ? "" : "none";
+    drawLots();
+  }
+  hasLotsBox.addEventListener("change", syncLotsUI);
+  syncLotsUI();
   // --- Đơn vị tính phụ: 3 ô Tên gọi / Số lượng / Số tiền (tiền tự nhân) ---
   let formUnits = (p?.units || []).map((u) => ({ ...u }));
-  const basePrice = () => moneyInput(card.querySelector('[name="price"]')?.value);
+  const basePrice = () => readMoneyField(card.querySelector('[name="price"]'));
   function drawUnits() {
     const baseUnit = unitVal();
     $("#pfUnits", card).innerHTML = formUnits.map((u, i) => `<div class="unit-row">
@@ -789,7 +804,13 @@ function openProductForm(p) {
     drawUnits();
   });
   $("#pfAddUnit", card).onclick = () => { formUnits.push({ name: "", factor: 0, price: 0 }); drawUnits(); };
-  card.querySelector('[name="price"]').addEventListener("input", syncUnitPrices);
+  // Ô tiền Giá vốn / Giá bán: gõ 135000 → hiện "135.000" (dấu chấm phân
+  // cách nghìn, dễ nhìn trên điện thoại). Đọc bằng readMoneyField, KHÔNG
+  // dùng moneyInput vì nó đọc "135.000" thành 135.
+  const costInp = card.querySelector('[name="costPrice"]');
+  const priceInp = card.querySelector('[name="price"]');
+  costInp.addEventListener("input", () => fmtMoneyField(costInp));
+  priceInp.addEventListener("input", () => { fmtMoneyField(priceInp); syncUnitPrices(); });
   $("#pfLots", card).addEventListener("click", (e) => {
     const b = e.target.closest("[data-lotrm]");
     if (!b) return;
@@ -837,7 +858,7 @@ function openProductForm(p) {
   $("#productForm", card).onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const baseP = moneyInput(fd.get("price"));
+    const baseP = readMoneyField(card.querySelector('[name="price"]'));
     const units = formUnits.filter((u) => (u.name || "").trim()).map((u) => ({
       name: u.name.trim(),
       factor: parseFloat(u.factor) || 1,
@@ -856,7 +877,9 @@ function openProductForm(p) {
     const isBundle = fd.get("isBundle") === "on";
     let categoryId = fd.get("categoryId");
     if (isBundle) { const cat = await ensureComboCategory(); categoryId = cat.id; }
-    const lots = isBundle ? [] : formLots.map((l) => ({ ...l }));
+    // Tắt ô tích "Lô hàng & HSD" thì lưu không còn lô nào (hết theo dõi
+    // hạn sử dụng); tồn kho giữ nguyên số ở ô "Tồn kho hiện tại".
+    const lots = (isBundle || !hasLotsBox.checked) ? [] : formLots.map((l) => ({ ...l }));
     const stock = isBundle ? 0 : (lots.length ? lots.reduce((s, l) => s + (parseFloat(l.qty) || 0), 0) : (parseFloat(fd.get("stock")) || 0));
     const exps = lots.filter((l) => (parseFloat(l.qty) || 0) > 0 && l.expiryDate).map((l) => l.expiryDate).sort();
     const item = {
@@ -865,8 +888,8 @@ function openProductForm(p) {
       name: fd.get("name").trim(),
       categoryId,
       image: imageData,
-      costPrice: isBundle ? 0 : moneyInput(fd.get("costPrice")),
-      price: moneyInput(fd.get("price")),
+      costPrice: isBundle ? 0 : readMoneyField(card.querySelector('[name="costPrice"]')),
+      price: readMoneyField(card.querySelector('[name="price"]')),
       unit: fd.get("unit").trim(),
       units: isBundle ? [] : units,
       lots,
@@ -888,7 +911,7 @@ function openStockIn(p) {
   const card = openModal(`<h3>Nhập hàng — ${esc(p.name)}</h3>
     <form id="stockInForm" novalidate>
       <label>Số lượng nhập (${esc(p.unit)})<input name="qty" type="number" min="0" step="${compQtyStep(p.unit).step}" required></label>
-      <label>Giá nhập mỗi ${esc(p.unit)}<input name="cost" type="number" min="0" value="${p.costPrice}"></label>
+      <label>Giá nhập mỗi ${esc(p.unit)}<input name="cost" type="text" inputmode="numeric" value="${fmt(p.costPrice || 0)}"></label>
       <label>Hạn sử dụng<input name="expiry" type="date"></label>
       <label>Ghi chú<input name="note" type="text" placeholder="VD: Nhập từ nhà cung cấp…"></label>
       <p class="muted">Chỉ tăng tồn kho và ghi nhận giá nhập, hạn sử dụng — không ghi phiếu chi vào Sổ quỹ.</p>
@@ -896,10 +919,11 @@ function openStockIn(p) {
       <button type="submit" class="btn btn-primary">Nhập kho</button></div>
     </form>`);
   $("#siCancel", card).onclick = () => closeModal();
+  card.querySelector('[name="cost"]').addEventListener("input", (e) => fmtMoneyField(e.target));
   $("#stockInForm", card).onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const qty = parseFloat(fd.get("qty")), cost = moneyInput(fd.get("cost"));
+    const qty = parseFloat(fd.get("qty")), cost = readMoneyField(card.querySelector('[name="cost"]'));
     // Form có novalidate (để gõ số lẻ tùy ý như 1,02 dù bước nhảy là 0,1)
     // nên kiểm tra số lượng bằng tay ở đây.
     if (!(qty > 0)) { notify("Nhập số lượng lớn hơn 0."); return; }
@@ -1836,7 +1860,7 @@ function openDebtPayment(c) {
   const card = openModal(`<h3>Phiếu thu trả nợ — ${esc(c.name)}</h3>
     <p class="muted">Công nợ hiện tại: <b style="color:var(--red)">${fmt(c.debt || 0)}đ</b></p>
     <form id="debtForm">
-      <label>Số tiền khách trả<input name="amount" type="number" min="1" max="${c.debt || 0}" required value="${c.debt || 0}"></label>
+      <label>Số tiền khách trả<input name="amount" type="text" inputmode="numeric" required value="${fmt(c.debt || 0)}"></label>
       <label>Ngày trả<input name="date" type="date" value="${todayStr()}"></label>
       <label>Ghi chú<input name="note" type="text" placeholder="VD: Trả nợ tiền hàng tháng 11"></label>
       <p class="muted">Phiếu này sẽ đồng thời ghi vào Sổ quỹ (mục thu).</p>
@@ -1844,10 +1868,11 @@ function openDebtPayment(c) {
       <button type="submit" class="btn btn-primary">Tạo phiếu thu</button></div>
     </form>`);
   $("#dbCancel", card).onclick = () => closeModal();
+  card.querySelector('[name="amount"]').addEventListener("input", (e) => fmtMoneyField(e.target));
   $("#debtForm", card).onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const amount = moneyInput(fd.get("amount"));
+    const amount = readMoneyField(card.querySelector('[name="amount"]'));
     if (amount <= 0 || amount > (c.debt || 0)) { notify("Số tiền trả không hợp lệ."); return; }
     c.debt = (c.debt || 0) - amount;
     await DB.put("customers", c);
