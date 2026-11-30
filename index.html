@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b5ed7">
+<meta name="description" content="KOMATI DEV — Bán hàng và quản lý cửa hàng">
+<title>KOMATI DEV — Bán hàng và quản lý cửa hàng</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
+<script src="firebase-config.js"></script>
+</head>
+<body>
+
+<!-- ============ MÀN HÌNH ĐĂNG NHẬP ============ -->
+<div id="loginScreen" class="login-screen">
+  <div class="login-card">
+    <div class="login-logo"><span>K</span></div>
+    <h1>KOMATI DEV</h1>
+    <p class="login-sub">Bán hàng và quản lý cửa hàng</p>
+    <form id="loginForm" autocomplete="off">
+      <label>Tên đăng nhập
+        <input id="loginUser" type="text" autocomplete="username" autocapitalize="off" spellcheck="false">
+      </label>
+      <label>Mật khẩu
+        <span class="password-wrap">
+          <input id="loginPass" type="password" autocomplete="current-password">
+          <button id="togglePass" class="eye-btn" type="button" title="Hiện / ẩn mật khẩu" aria-label="Hiện mật khẩu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </span>
+      </label>
+      <label class="remember"><input id="loginRemember" type="checkbox"> Ghi nhớ đăng nhập</label>
+      <p id="loginError" class="error" hidden></p>
+      <button class="btn btn-primary btn-block" type="submit">Đăng nhập</button>
+    </form>
+    <p id="loginVersion" class="login-version muted"></p>
+    <button id="loginUpdateBtn" class="btn btn-outline btn-block" type="button" style="margin-top:10px">⟳ Kiểm tra bản mới</button>
+  </div>
+</div>
+
+<!-- ============ APP CHÍNH ============ -->
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand"><span class="brand-mark">K</span><span class="brand-name">KOMATI DEV</span></div>
+      <nav class="topnav" id="topnav">
+        <button class="nav-tab active" data-view="dashboard" type="button">Tổng quan</button>
+        <button class="nav-tab" data-view="products" type="button">Hàng hóa</button>
+        <button class="nav-tab" data-view="orders" type="button">Đơn hàng</button>
+        <button class="nav-tab" data-view="customers" type="button">Khách hàng</button>
+        <button class="nav-tab" data-view="employees" type="button">Nhân viên</button>
+        <button class="nav-tab" data-view="cashbook" type="button">Sổ quỹ</button>
+        <button class="nav-tab" data-view="print" type="button">In ấn</button>
+      </nav>
+      <div class="topbar-right">
+        <span id="expiryBell" class="bell" title="Sắp hết hạn">🔔<b id="expiryCount" hidden>0</b></span>
+        <div id="notifPanel" class="notif-panel" hidden>
+          <div class="notif-head"><b>THÔNG BÁO</b></div>
+          <div class="notif-tabs"><span class="notif-tab active">Tất cả <span id="notifTabDot" class="tab-dot" hidden></span></span></div>
+          <div id="notifList" class="notif-list"></div>
+        </div>
+        <span id="currentUserLabel" class="user-label"></span>
+        <button id="posBtn" class="btn btn-pos" type="button">🛒 Bán hàng</button>
+        <button id="logoutBtn" class="btn btn-ghost" type="button" title="Đăng xuất"><img src="data:image/png;base64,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" class="logout-icon" alt="Đăng xuất"></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- ===== TỔNG QUAN ===== -->
+    <section id="view-dashboard" class="view">
+      <div class="page-head">
+        <h2>Tổng quan</h2>
+        <div class="period-picker">
+          <select id="periodSelect">
+            <option value="today" selected>Hôm nay</option>
+            <option value="week">Tuần này</option>
+            <option value="month">Tháng này</option>
+            <option value="custom">Ngày tùy chọn</option>
+          </select>
+          <input id="periodDate" type="date" hidden>
+        </div>
+      </div>
+      <div id="expiryAlert" class="alert alert-warn" hidden></div>
+      <div class="stat-grid">
+        <div class="stat-card"><span class="stat-label">💰 Doanh thu</span><b id="statRevenue">0</b><span class="stat-sub" id="statRevenueSub"></span></div>
+        <div class="stat-card"><span class="stat-label">↩️ Trả hàng</span><b id="statReturns">0</b><span class="stat-sub" id="statReturnsSub"></span></div>
+        <div class="stat-card"><span class="stat-label">📈 Lợi nhuận gộp</span><b id="statProfit">0</b><span class="stat-sub" id="statProfitSub"></span></div>
+        <div class="stat-card"><span class="stat-label">🧾 Hóa đơn</span><b id="statOrders">0</b><span class="stat-sub" id="statOrdersSub"></span></div>
+      </div>
+      <div class="dash-grid">
+        <div class="dash-col">
+          <div class="card">
+            <div class="card-head"><h3>Doanh thu từng ngày trong tháng</h3><span id="revMonthLabel" class="muted"></span></div>
+            <div id="revChart" class="bar-chart"></div>
+          </div>
+          <div class="top10-row">
+            <div class="card dash-hide-mobile">
+              <div class="card-head"><h3>Top 10 mặt hàng bán chạy</h3></div>
+              <div id="topProducts" class="rank-list"></div>
+            </div>
+            <div class="card dash-hide-mobile">
+              <div class="card-head"><h3>Top 10 khách hàng mua nhiều nhất</h3></div>
+              <div id="topCustomers" class="rank-list"></div>
+            </div>
+          </div>
+        </div>
+        <aside class="dash-side card dash-hide-mobile">
+          <div class="card-head"><h3>Hoạt động gần đây</h3></div>
+          <div id="activityFeed" class="activity"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===== HÀNG HÓA ===== -->
+    <section id="view-products" class="view" hidden>
+      <div class="page-head">
+        <h2>Hàng hóa</h2>
+        <div class="head-actions">
+          <div class="prod-btn-row">
+            <button id="stockInVoucherBtn" class="btn btn-primary" type="button">📥 Nhập hàng</button>
+            <button id="categoryManageBtn" class="btn btn-outline" type="button">🗂 Nhóm hàng</button>
+            <button id="stockCheckBtn" class="btn btn-outline" type="button">📋 Kiểm kho</button>
+            <button id="importProductsBtn" class="btn btn-outline" type="button">⇪ Import file</button>
+            <button id="templateProductsBtn" class="btn btn-outline" type="button">⇩ Tải file hàng hóa</button>
+          </div>
+          <div class="prod-create-row">
+            <button id="addProductBtn" class="btn btn-primary" type="button">+ Tạo mới</button>
+          </div>
+        </div>
+      </div>
+      <div class="toolbar">
+        <span class="prod-search-wrap">
+          <input id="productSearch" type="search" placeholder="Tìm theo mã, tên hàng…" autocomplete="off">
+          <button id="productScanBtn" class="scan-btn" type="button" title="Quét mã vạch"><img src="data:image/png;base64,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" class="scan-icon" alt="Quét mã vạch"></button>
+        </span>
+        <select id="productCategoryFilter"><option value="">Tất cả nhóm hàng</option></select>
+        <span id="productCount" class="muted"></span>
+      </div>
+      <div id="bulkBarProducts" class="bulk-bar" hidden>
+        <span id="bulkProductsText"></span>
+        <button id="bulkDeleteProducts" class="btn btn-danger" type="button">Xóa đã chọn</button>
+      </div>
+      <div class="card table-card">
+        <table class="tbl">
+          <thead><tr><th class="cb"><input id="checkAllProducts" type="checkbox"></th><th>Mã hàng</th><th>Tên hàng</th><th>Nhóm</th><th>Giá bán</th><th>Giá vốn</th><th>Tồn kho</th><th>Hạn sử dụng</th><th></th></tr></thead>
+          <tbody id="productTable"></tbody>
+        </table>
+      </div>
+      <div id="prodPager" class="pager" hidden></div>
+    </section>
+
+    <!-- ===== ĐƠN HÀNG ===== -->
+    <section id="view-orders" class="view" hidden>
+      <div class="page-head">
+        <h2>Đơn hàng</h2>
+        <div class="period-picker">
+          <select id="orderPeriodSelect">
+            <option value="today" selected>Hôm nay</option>
+            <option value="week">Tuần này</option>
+            <option value="month">Tháng này</option>
+            <option value="custom">Ngày tùy chọn</option>
+          </select>
+          <input id="orderPeriodDate" type="date" hidden>
+          <button id="refreshOrdersBtn" class="btn btn-outline" type="button" title="Tải lại danh sách đơn hàng">⟳ Làm mới</button>
+        </div>
+      </div>
+      <div id="bulkBarOrders" class="bulk-bar" hidden>
+        <span id="bulkOrdersText"></span>
+        <button id="bulkDeleteOrders" class="btn btn-danger" type="button">Xóa đã chọn</button>
+      </div>
+      <div class="card table-card">
+        <table class="tbl" id="ordersTbl">
+          <thead><tr><th class="cb"><input id="checkAllOrders" type="checkbox"></th><th>Mã hóa đơn</th><th>Thời gian</th><th>Khách hàng</th><th>Tổng tiền</th><th>Thanh toán</th><th>Trạng thái</th><th></th></tr></thead>
+          <tbody id="orderTable"></tbody>
+        </table>
+        <div id="ordersEmpty" class="empty-state" hidden>Chưa có hóa đơn nào trong kỳ.</div>
+      </div>
+    </section>
+
+    <!-- ===== KHÁCH HÀNG ===== -->
+    <section id="view-customers" class="view" hidden>
+      <div class="page-head">
+        <h2>Khách hàng</h2>
+        <div class="head-actions">
+          <button id="importCustomersBtn" class="btn btn-outline" type="button">⇪ Import file</button>
+          <button id="exportCustomersBtn" class="btn btn-outline" type="button">⇩ Tải file khách hàng</button>
+          <button id="addCustomerBtn" class="btn btn-primary" type="button">+ Khách hàng</button>
+        </div>
+      </div>
+      <div class="stat-grid stat-grid-2">
+        <div class="stat-card"><span class="stat-label">Tổng công nợ</span><b id="totalDebt">0</b><span class="stat-sub" id="totalDebtSub"></span></div>
+        <div class="stat-card"><span class="stat-label">Khách đang nợ</span><b id="debtCustomerCount">0</b><span class="stat-sub">khách hàng</span></div>
+      </div>
+      <div class="toolbar"><input id="customerSearch" type="search" placeholder="Tìm theo mã, tên, SĐT, địa chỉ…" autocomplete="off">
+        <select id="customerSort" title="Sắp xếp khách hàng">
+          <option value="all">Tất cả</option>
+          <option value="debtDesc">Khách hàng nợ nhiều</option>
+          <option value="debtAsc">Khách hàng nợ ít</option>
+        </select>
+      </div>
+      <div id="bulkBarCustomers" class="bulk-bar" hidden>
+        <span id="bulkCustomersText"></span>
+        <button id="bulkDeleteCustomers" class="btn btn-danger" type="button">Xóa đã chọn</button>
+      </div>
+      <div class="card table-card">
+        <table class="tbl" id="customersTbl">
+          <thead><tr><th class="cb"><input id="checkAllCustomers" type="checkbox"></th><th>Mã khách hàng</th><th>Tên khách hàng</th><th>Điện thoại</th><th>Nợ hiện tại</th><th>Tổng bán</th><th></th></tr></thead>
+          <tbody id="customerTable"></tbody>
+        </table>
+        <div id="customersEmpty" class="empty-state" hidden>Chưa có khách hàng nào.</div>
+      </div>
+      <div id="custPager" class="pager" hidden></div>
+    </section>
+
+    <!-- ===== NHÂN VIÊN ===== -->
+    <section id="view-employees" class="view" hidden>
+      <div class="page-head">
+        <h2>Nhân viên</h2>
+        <div class="head-actions"><button id="addEmployeeBtn" class="btn btn-primary" type="button">+ Nhân viên</button></div>
+      </div>
+      <div id="employeeList"></div>
+    </section>
+
+    <!-- ===== SỔ QUỸ ===== -->
+    <section id="view-cashbook" class="view" hidden>
+      <div class="page-head">
+        <h2>Sổ quỹ</h2>
+        <div class="head-actions">
+          <button id="addReceiptBtn" class="btn btn-primary" type="button">+ Phiếu thu</button>
+          <button id="addPaymentBtn" class="btn btn-danger" type="button">+ Phiếu chi</button>
+        </div>
+      </div>
+      <div class="stat-grid stat-grid-4">
+        <div class="stat-card"><span class="stat-label">Quỹ đầu ngày</span><b id="cashOpening">0</b><span class="stat-sub" id="cashOpeningDate"></span></div>
+        <div class="stat-card"><span class="stat-label">Tiền mặt trong két</span><b id="cashOnHand">0</b><span class="stat-sub">quỹ đầu ngày + thu tiền mặt − chi tiền mặt</span></div>
+        <div class="stat-card"><span class="stat-label">Chuyển khoản hôm nay</span><b id="cashTransfer">0</b><span class="stat-sub">thu chuyển khoản − chi chuyển khoản</span></div>
+        <div class="stat-card"><span class="stat-label">Đơn nợ hôm nay</span><b id="cashDebt">0</b><span class="stat-sub">tiền bán ghi nợ, chưa thu</span></div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h3>Chi tiết trong ngày</h3>
+        <table class="tbl tbl-fit">
+          <thead><tr><th>Khoản</th><th style="text-align:right">Tiền mặt</th><th style="text-align:right">Chuyển khoản</th></tr></thead>
+          <tbody id="cashDetailBody"></tbody>
+        </table>
+      </div>
+      <div class="toolbar">
+        <input id="cashDate" type="date">
+        <span class="muted">Phiếu thu / chi trong ngày đã chọn</span>
+      </div>
+      <div class="card table-card">
+        <table class="tbl">
+          <thead><tr><th>Mã phiếu</th><th>Thời gian</th><th>Loại thu chi</th><th>Hình thức</th><th>Người nộp/nhận</th><th>Giá trị</th><th></th></tr></thead>
+          <tbody id="cashTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== IN ẤN ===== -->
+    <section id="view-print" class="view" hidden>
+      <div class="page-head"><h2>In ấn</h2></div>
+      <div class="print-grid">
+        <div class="card">
+          <h3>Thông tin cửa hàng</h3>
+          <label>Tên cửa hàng<input id="setStoreName" type="text"></label>
+          <label>Địa chỉ<input id="setStoreAddress" type="text"></label>
+          <label>Điện thoại<input id="setStorePhone" type="text"></label>
+          <label>Logo cửa hàng
+            <span class="file-row"><input id="setStoreLogo" type="file" accept="image/*" hidden><button id="uploadLogoBtn" class="btn btn-outline" type="button">Tải lên logo</button><span id="logoPreviewWrap" class="logo-preview-wrap" hidden><img id="storeLogoPreview" class="logo-preview" alt=""><button id="removeLogoBtn" class="logo-remove-btn" type="button" title="Xóa logo">✕</button></span></span>
+          </label>
+          <label>Ghi chú cuối hóa đơn<textarea id="setReceiptFooter" rows="2"></textarea></label>
+          <label>Cỡ chữ hóa đơn (px)
+            <select id="setReceiptFontSize"><option value="11">11</option><option value="12" selected>12</option><option value="13">13</option><option value="14">14</option></select>
+          </label>
+          <label class="check"><input id="setShowLogo" type="checkbox" checked> In logo trên hóa đơn</label>
+          <label class="check"><input id="setShowAddress" type="checkbox" checked> In địa chỉ &amp; điện thoại</label>
+          <button id="savePrintSettings" class="btn btn-primary" type="button">Lưu cài đặt in</button>
+        </div>
+        <div class="card">
+          <h3>Xem trước mẫu in (khổ 80mm)</h3>
+          <div id="receiptPreview" class="receipt-preview"></div>
+          <button id="printTestBtn" class="btn btn-outline" type="button">In thử</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== BÁN HÀNG (POS) ===== -->
+    <section id="view-pos" class="view pos-view pos-m-pick" hidden>
+      <div class="pos-layout">
+        <div class="pos-products">
+          <div class="pos-search">
+            <span class="pos-search-wrap">
+              <input id="posSearch" type="search" placeholder="Tên, mã hàng, mã vạch…" autocomplete="off">
+              <button id="posScanBtn" class="scan-btn" type="button" title="Quét mã vạch"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABfCAYAAAAXtMJAAAAHM0lEQVR4nO2dTYgcRRTHfz07u/k2LkkwJEERQby4SETBkIMkJAcRBfEiGoQcPOXgMSAoQiRXTx704MXgJSh6VwKKYQ8GEaJeQrx4kAUlIW6ymZkdD69eura6+mOmd7aSnfeDZnbrX/1R73V1VddXZ8A+4BngPPA+0KM5A+D7EeJvRo4BMyPuMwQy4ArAcRcw7nbGHbTTIhEPGprWM7Sz3fEOsBfoI3d+f4RtBckBp4KLmgY0racQG6wwmu3uuN+HYXzv9d3voruY7kSSen+iaV1krS3G2VploR5w0l1MNpm03pdoWk8iNhj35j2fuT9CFoC/3Yliul7EKrDUOjkPNvuQR1KVnYbAI8CvLqwHzAJPQtxDe0a4gFFrAJuJUdK+h9y+A/f7OcQdcADxXMf9Vm3TTp191IYHiNi6rOC8V0BQnrUMoYl9fHv69Kep6ng/0jUHJMYckJgOUic10tDvUHyDXU1xJVNCaNtuB7jg/rmL5IYO9miaBGrXPmJrcLZfYG3d9BzyljZNbTuTpovY9Bxrbb3QBX4HTgOvIi8M3yKvyuqA2MuWX6dt8jKm8cvittVTnq/OFqr3ENs+7cK+QWxvpEQ9NkP+3B+QFxZbkV6brcF+LyCNdduAnyO6HmcG+Al4y4W9AnyMPAezlnr4iNSwd5E7DeAL4Ah520sbPdbucwd4FriNNLZdjuiH3S+IjfU4q8BAEzFwW0gGPEUxa3VrdJ+/vL93A4+vsx6y2/v7sUj8trrPkDzt3UhcXwcx+pqaUJOC9jbFO3xYo0N+16x4YX13AT3yu2FcfTY4n4b57zUrLr7m6jZ6WQ5QhhSrmXeooYkDtEVvVH1I3hIYxvW3NrpPVfyhF2dcPZbGMOeHcWoLcavvJ8YckBhzQGLMAYkxByTGHJAYc0BizAGJMQckxhyQGHNAYswBiTEHJMYckBhzQGLMAYkxByTGHJAYc0BizAGJMQckxhyQGHNAYpqMCyqM5mqor1KcZzwM4rfRw3NqWFX8Nno4xic2hzp2TZU0ccCOSFhWo0Oeu/xRc10XvsULa6srW7w4/r7hIK62uo8/Oi82QK3MNtGTxRgCv1FMcK9GB/F+B7juhd0ArrF2Isi4etng3Bte2HVgP/ld3EZX4+qd/yjwD/n4z567Np8VbJrvxHgZWWcJWpSl/vD0smn36zlBY9zjjXK+jTqXDhqeI88FdcfzuTci3ZYbSEemxn8RWTmrbBi2sX6ojb8DLmXA88i6b7UltrGu/Acc6wLziPFvIdUqK7Uni9aYdgLzXfKXhZ3JLmn60Gr7ahf4AZm/+jpWBmwEauOLiO2NlGgtqOpFYi4SpgvVlek+urifos0JMT22dkWdHqIT+UDKtLCa3VYP0WUHMooTB309xoavy2HvHAF1BpkFPqDo2Y+AmxU65G+H14BPkZxyFylrniNvu1Ed5NX+DeQ52Qn2D/WwrNKwL4FfXNg7wBPkrZpt9JitesCH7vch4L0KfSy2E1/U75DTd5To/nbFxZ0BXiJv8g11kDUryvYv08PttBf/ygT0cNP3p0Ml+nYqaNIaehNZksBnUKNrnBnydUUHyDLJGfISMhPoAMvI3eJP1C7TyyZqL3thSy7cn4g9rh6rHd4mLwsHFO90X4/SpD9glmJisxodcgP659DCe65E73jHqtNj55yl2LavYast9ZgD/Fn1sUK4djWyje6StLVGA6xPODHmgMSYAxJjDkiMOSAx5oDEmAMSYw5IjDkgMeaAxJgD1qItmBtGk8Y4fxljZVijQ97C6DdI6ZKT2trZRo9dp8ZR9AN1/mK0VXq4ZnZs/9g5odjzF+pR6hyQIR0NITM1OuQtg3u9sG0UW0/b6uH5/KbxvZH4dfoNcufH9PCc/vDOMF5tl2bXixDLej3gk8iBb9XokI8o/sMLuwp8htxRWUu9rEfsqhd2AVlaWTuBynTtS7iMLFusvXf+/rHHtZ8bb7lrK9NDCo7R9aObdERvZiaVdu0vKPQtzCOeW0LGu59w4X7Hx1ywhR0yoe5vYYfKeuvhFnaoNNE1DeEjOba/v4UTNMp0/T2B2HgJsfk8wFEke+r3Db8GdiFemuacsF7oKvC7ENv6tj4K8hEBLeX1WXnQ29loh9rwIGvnnA1wH3AIe/F7yLQcf2djfNSG+4l8eVWrWz5+zchYPzIiX6yqmgFoTJ6OGT8x5oDEmAMSU9YW1CUvjKtaBwc1+jSg9fwqfUhFu1tsQGnsozxlTPMX90ZJ+1YittY5YuGj6G3gX8pzwNDt8xVSt63LKZuRDHmjnQVeI76gh8Yb4podYtQNv67aLgFnqc+Gmw1tpjmL2GBc+/UA/iR/RVbhboNt2cVddBc1TY8iTesiYoNlmtks+gh6E/gRKVD1wGUdED4dt880fxC6j9hgjtGeAPrYvwhwkjw7jJJ9VpEvxR1xB52m5gtN6xHEBuGsnyaPniFw+H9ZZA4A2PdqcAAAAABJRU5ErkJggg==" class="scan-icon" alt="Quét mã vạch"></button>
+            </span>
+            <select id="posCategoryFilter"><option value="">Tất cả nhóm</option></select>
+          </div>
+          <p class="muted" style="margin:0 0 10px">Bảng giá chung</p>
+          <div id="posGrid" class="pos-grid"></div>
+        </div>
+        <div class="pos-cart card">
+          <button id="posBillSearch" class="pos-bill-search" type="button">🔍 Tìm hàng hóa để thêm…</button>
+          <h3>Hóa đơn <span id="posOrderCode" class="muted"></span></h3>
+          <div class="pos-cust">
+            <input id="posCustSearch" type="search" placeholder="🔍 Tìm khách hàng (tên, SĐT, địa chỉ)…" autocomplete="off">
+            <div id="posCustResults" class="pos-cust-results" hidden></div>
+          </div>
+          <div class="pos-cust-picked" id="posCustPicked" hidden>
+            <span>👤 <b id="posCustName"></b><span id="posCustPhone" class="muted"></span><span id="posCustDebt" class="debt"></span></span>
+            <button id="posCustClear" class="btn btn-ghost btn-sm" type="button" title="Về khách lẻ">✕</button>
+          </div>
+          <div id="posLines" class="pos-lines"></div>
+          <div class="pos-summary">
+            <div class="row"><span>Tạm tính</span><b id="posSubtotal">0</b></div>
+            <div class="row"><span>Giảm giá hóa đơn</span><span class="inline-ctl"><span class="seg-toggle" id="posDiscountTypeSeg"><button type="button" class="seg-btn selected" data-t="amount">VNĐ</button><button type="button" class="seg-btn" data-t="percent">%</button></span><input id="posDiscountValue" type="text" inputmode="numeric" value="0" class="mini-input"></span></div>
+            <div class="row"><span>Thu khác (ship)</span><input id="posShipping" type="text" inputmode="numeric" value="0" class="mini-input"></div>
+            <div class="row total"><span>Tổng tiền</span><b id="posTotal">0</b></div>
+          </div>
+          <div class="pay-boxes" id="posPayBoxes">
+            <button type="button" class="pay-box selected" data-pay="cash">💵<span>Tiền mặt</span></button>
+            <button type="button" class="pay-box" data-pay="transfer">🏦<span>Chuyển khoản</span></button>
+            <button type="button" class="pay-box" data-pay="debt">📒<span>Ghi nợ</span></button>
+          </div>
+          <div class="pos-summary">
+            <div id="posPaidSuggest" class="paid-suggest" hidden></div>
+            <div class="row" id="posPaidRow"><span>Khách đưa</span><input id="posPaid" type="text" inputmode="numeric" value="0" class="mini-input"></div>
+            <div class="row" id="posChangeRow"><span>Tiền thừa</span><b id="posChange">0</b></div>
+          </div>
+          <div class="pos-actions">
+            <button id="posSave" class="btn btn-primary" type="button">LƯU</button>
+            <button id="posSavePrint" class="btn btn-pos" type="button">LƯU &amp; IN</button>
+            <button id="posClear" class="btn btn-ghost" type="button">Xóa</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom nav (điện thoại) -->
+  <nav class="bottomnav" id="bottomnav">
+    <button class="bn-tab active" data-view="dashboard" type="button">📊<span>Tổng quan</span></button>
+    <button class="bn-tab" data-view="products" type="button">📦<span>Hàng hóa</span></button>
+    <button class="bn-tab" data-view="pos" type="button">🛒<span>Bán hàng</span></button>
+    <button class="bn-tab" data-view="orders" type="button">🧾<span>Đơn hàng</span></button>
+    <button class="bn-tab" data-view="customers" type="button">👥<span>Khách hàng</span></button>
+    <button class="bn-tab" data-view="more" type="button">☰<span>Khác</span></button>
+  </nav>
+</div>
+
+<!-- ============ MODAL DÙNG CHUNG ============ -->
+<div id="modal" class="modal" hidden>
+  <div class="modal-card" id="modalCard"></div>
+</div>
+
+<!-- Thông báo nhỏ giữa màn hình (thay cho alert() của trình duyệt) -->
+<div id="toast" class="toast" hidden>
+  <div class="toast-card"><p id="toastMsg"></p><button id="toastOk" class="btn btn-primary" type="button">OK</button></div>
+</div>
+
+<!-- ============ HÓA ĐƠN IN 80mm (chỉ hiện khi in) ============ -->
+<div id="receiptPrint" hidden></div>
+
+<script src="js/template.js"></script>
+<script src="js/db.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/app.js"></script>
+<script src="js/vendor/html5-qrcode.min.js"></script>
+<script src="js/pos.js"></script>
+<!-- Bong bóng hướng dẫn khi kéo xuống để làm mới ở tab Đơn hàng. -->
+<div id="ptrIndicator" class="ptr-indicator" hidden>↓ Kéo xuống để làm mới</div>
+</body>
+</html>
