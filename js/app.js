@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v97-dev";
+const APP_VERSION = "v98-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1740,19 +1740,89 @@ $("#bulkDeleteOrders").addEventListener("click", async () => {
 
 /* ---------- ĐƠN ONLINE (khách đặt trên trang bán hàng) ---------- */
 // Đơn online nằm ở collection riêng "onlineOrders" (không qua DB.get() —
-// app chỉ tải COLS cố định). Khách đặt thì chưa trừ kho; nhân viên bấm
-// Xác nhận mới trừ kho theo lô hết hạn trước (FEFO) rồi giao hàng.
+// app chỉ tải COLS cố định). Quy trình: khách đặt (chờ xác nhận) → Sếp cân
+// lại số lượng thực tế + nhập phí ship → liên lạc khách qua Zalo → bấm
+// "Hoàn thành đơn" mới trừ kho theo số lượng THỰC TẾ (FEFO) → "đã xác nhận"
+// → giao xong thì bấm "Đã giao xong" → "hoàn thành".
 let onlineOrdersCache = [];
+let onlineFilter = "all";
 async function fetchOnlineOrders() {
   if (!DB.isFirebase()) return [];
   const snap = await firebase.firestore().collection("onlineOrders").orderBy("createdAt", "desc").limit(50).get();
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 function onlineStatusBadge(s) {
-  return s === "chờ xác nhận" ? `<span class="badge badge-amber">Chờ xác nhận</span>`
-    : s === "đã xác nhận" ? `<span class="badge badge-green">Đã xác nhận</span>`
+  return s === "chờ xác nhận" ? `<span class="badge badge-amber">Chờ gọi chốt đơn</span>`
+    : s === "đã xác nhận" ? `<span class="badge badge-green">Đã chốt · Đang giao</span>`
+    : s === "hoàn thành" ? `<span class="badge badge-green">Hoàn thành</span>`
     : s === "đã hủy" ? `<span class="badge badge-red">Đã hủy</span>`
     : `<span class="badge">${esc(s || "")}</span>`;
+}
+function onlineOrderDate(o) {
+  return o.createdAt && o.createdAt.toDate ? o.createdAt.toDate() : null;
+}
+function onlineIsToday(o) {
+  const d = onlineOrderDate(o);
+  if (!d) return false;
+  const n = new Date();
+  return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+}
+// Số lượng thực tế sau khi cân (chưa cân thì = số khách đặt).
+function onlineActualQty(it) {
+  const q = (typeof it.actualQty === "number" ? it.actualQty : it.qty);
+  return Math.max(0, Number(q) || 0);
+}
+// Tổng tiền theo số lượng thực tế + phí ship (tính lại trực tiếp).
+function onlineActualTotal(o) {
+  const goods = (o.items || []).reduce((s, it) => s + onlineActualQty(it) * (Number(it.price) || 0), 0);
+  return Math.round(goods + (Number(o.shipFee) || 0));
+}
+function onlineZaloLink(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  return digits ? `https://zalo.me/${digits}` : "";
+}
+// Phiếu chốt đơn gửi Zalo khách (đã cân + ship).
+function onlineCustomerText(o) {
+  const lines = (o.items || []).map((it) => {
+    const q = onlineActualQty(it);
+    const unit = esc(it.unit || "");
+    return `- ${it.name}: ${DB.roundQty(q)} ${unit} × ${fmt(it.price)}đ = ${fmt(Math.round(q * it.price))}đ`;
+  });
+  const ship = Number(o.shipFee) || 0;
+  return [
+    `Farm Plus — Phiếu chốt đơn ${o.code || ""}`,
+    `Khách: ${o.customerName || ""} (${o.customerPhone || ""})`,
+    ...(o.customerAddress ? [`Địa chỉ: ${o.customerAddress}`] : []),
+    `Thanh toán: ${o.payment === "transfer" ? "Chuyển khoản" : "COD"}`,
+    ...lines,
+    ...(ship > 0 ? [`Phí ship: ${fmt(ship)}đ`] : []),
+    `Tổng thanh toán: ${fmt(onlineActualTotal(o))}đ`,
+    `Cảm ơn quý khách đã ủng hộ Farm Plus!`,
+  ].join("\n");
+}
+// Báo đơn vào nhóm Zalo cửa hàng (cho nhân viên soạn/giao).
+function onlineStoreText(o) {
+  const lines = (o.items || []).map((it) => `- ${it.name}: ${DB.roundQty(onlineActualQty(it))} ${esc(it.unit || "")}`);
+  return [
+    `Đơn online ${o.code || ""} — ${o.customerName || ""} (${o.customerPhone || ""})`,
+    ...(o.customerAddress ? [`Địa chỉ: ${o.customerAddress}`] : []),
+    ...lines,
+    `Phí ship: ${fmt(Number(o.shipFee) || 0)}đ · Tổng: ${fmt(onlineActualTotal(o))}đ`,
+    `Thanh toán: ${o.payment === "transfer" ? "Chuyển khoản" : "COD"} · ${o.deliveryMethod === "delivery" ? "Giao hàng" : "Nhận tại cửa hàng"}`,
+  ].join("\n");
+}
+async function copyText(text, msg) {
+  try {
+    await navigator.clipboard.writeText(text);
+    notify(msg || "Đã copy.");
+  } catch (e) {
+    // Trình duyệt cũ: chọn tay qua ô nhập tạm.
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); notify(msg || "Đã copy."); }
+    catch (e2) { notify("Copy chưa được, thử lại."); }
+    ta.remove();
+  }
 }
 async function renderOnlineOrders() {
   const listEl = $("#onlineList");
@@ -1773,57 +1843,212 @@ async function renderOnlineOrders() {
     emptyEl.textContent = "Tải đơn online chưa được (" + (e && e.message ? e.message : "lỗi mạng") + "). Bấm Làm mới thử lại.";
     return;
   }
-  emptyEl.hidden = onlineOrdersCache.length > 0;
-  if (!onlineOrdersCache.length) { listEl.innerHTML = ""; refreshOnlineBadge(onlineOrdersCache); return; }
-  listEl.innerHTML = onlineOrdersCache.map((o) => {
-    const items = (o.items || []).map((it) => `<div>${esc(it.name)} — ${DB.roundQty(it.qty)} ${esc(it.unit)} × ${fmt(it.price)}đ = ${fmt(it.price * it.qty)}đ</div>`).join("");
-    const created = o.createdAt && o.createdAt.toDate ? o.createdAt.toDate().toLocaleString("vi-VN") : "";
-    return `<div class="card" style="margin-bottom:12px;padding:14px">
-      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
-        <div><b>${esc(o.code || "")}</b> ${onlineStatusBadge(o.status)} <span class="muted">· ${esc(created)}</span></div>
-        <div><b>${fmt(o.total || 0)}đ</b></div>
-      </div>
-      <div style="margin-top:6px">${esc(o.customerName || "")} · ${esc(o.customerPhone || "")}</div>
-      <div class="muted">${esc(o.customerAddress || "")}${o.note ? ` · Ghi chú: ${esc(o.note)}` : ""}</div>
-      <div class="muted">${o.deliveryMethod === "delivery" ? "🚚 Giao hàng tận nơi" : "🏪 Nhận tại cửa hàng"} · ${o.payment === "transfer" ? "🏦 Chuyển khoản" : "💵 COD"}${o.deliveryMethod === "delivery" ? " · Phí ship báo khi xác nhận" : ""}</div>
-      <div style="margin-top:8px">${items}</div>
-      ${o.status === "chờ xác nhận" ? `<div class="modal-actions" style="margin-top:10px">
-        <button class="btn btn-outline" type="button" data-online-cancel="${esc(o.id)}">Hủy đơn</button>
-        <button class="btn btn-primary" type="button" data-online-confirm="${esc(o.id)}">✓ Xác nhận &amp; trừ kho</button>
-      </div>` : ""}
-    </div>`;
-  }).join("");
-  listEl.querySelectorAll("[data-online-confirm]").forEach((b) => (b.onclick = () => confirmOnlineOrder(b.dataset.onlineConfirm)));
-  listEl.querySelectorAll("[data-online-cancel]").forEach((b) => (b.onclick = () => cancelOnlineOrder(b.dataset.onlineCancel)));
+  renderOnlineStats(onlineOrdersCache);
+  renderOnlineFilters(onlineOrdersCache);
+  const shown = onlineOrdersCache.filter((o) => {
+    if (onlineFilter === "all") return true;
+    if (onlineFilter === "pending") return o.status === "chờ xác nhận";
+    if (onlineFilter === "confirmed") return o.status === "đã xác nhận";
+    if (onlineFilter === "done") return o.status === "hoàn thành";
+    if (onlineFilter === "cancelled") return o.status === "đã hủy";
+    return true;
+  });
+  emptyEl.hidden = shown.length > 0;
+  if (!shown.length) {
+    listEl.innerHTML = "";
+    emptyEl.textContent = onlineOrdersCache.length ? "Không có đơn nào ở mục này." : "Chưa có đơn online nào.";
+  } else {
+    listEl.innerHTML = shown.map((o) => onlineOrderCardHTML(o)).join("");
+    bindOnlineCards(listEl);
+  }
   refreshOnlineBadge(onlineOrdersCache);
 }
-async function confirmOnlineOrder(id) {
+function renderOnlineStats(list) {
+  const el = $("#onlineStats");
+  if (!el) return;
+  const today = list.filter(onlineIsToday);
+  const pending = today.filter((o) => o.status === "chờ xác nhận").length;
+  const confirmed = today.filter((o) => o.status === "đã xác nhận").length;
+  const done = today.filter((o) => o.status === "hoàn thành").length;
+  const revenue = today.filter((o) => o.status === "đã xác nhận" || o.status === "hoàn thành")
+    .reduce((s, o) => s + (Number(o.total) || onlineActualTotal(o)), 0);
+  el.innerHTML = `
+    <div class="stat-card"><div class="stat-label">Chờ gọi chốt đơn (Hôm nay)</div><div class="stat-value">${pending}</div><div class="stat-sub amber">Cần xử lý ngay</div></div>
+    <div class="stat-card"><div class="stat-label">Đã chốt &amp; Đang giao (Hôm nay)</div><div class="stat-value">${confirmed}</div><div class="stat-sub blue">Đang soạn/Ship</div></div>
+    <div class="stat-card"><div class="stat-label">Đơn hoàn thành (Hôm nay)</div><div class="stat-value">${done}</div><div class="stat-sub green">Thành công</div></div>
+    <div class="stat-card"><div class="stat-label">Doanh thu (Hôm nay)</div><div class="stat-value">${fmt(revenue)}đ</div><div class="stat-sub">Đơn online</div></div>`;
+}
+function renderOnlineFilters(list) {
+  const el = $("#onlineFilters");
+  if (!el) return;
+  const count = (f) => f === "all" ? list.length
+    : f === "pending" ? list.filter((o) => o.status === "chờ xác nhận").length
+    : f === "confirmed" ? list.filter((o) => o.status === "đã xác nhận").length
+    : f === "done" ? list.filter((o) => o.status === "hoàn thành").length
+    : list.filter((o) => o.status === "đã hủy").length;
+  const tabs = [["all", "Tất cả đơn"], ["pending", "Chờ xử lý"], ["confirmed", "Đã chốt"], ["done", "Hoàn thành"], ["cancelled", "Đã hủy"]];
+  el.innerHTML = tabs.map(([f, label]) => `<button class="chip${onlineFilter === f ? " active" : ""}" type="button" data-online-filter="${f}">${label} <b>${count(f)}</b></button>`).join("");
+  el.querySelectorAll("[data-online-filter]").forEach((b) => (b.onclick = () => { onlineFilter = b.dataset.onlineFilter; renderOnlineOrders(); }));
+}
+function onlineOrderCardHTML(o) {
+  const items = o.items || [];
+  const created = onlineOrderDate(o);
+  const createdStr = created ? created.toLocaleString("vi-VN") : "";
+  const isPending = o.status === "chờ xác nhận";
+  const isConfirmed = o.status === "đã xác nhận";
+  const rows = items.map((it, idx) => {
+    const q = onlineActualQty(it);
+    const step = String(it.unit || "").trim().toLowerCase() === "kg" ? "0.01" : "1";
+    const lineTotal = Math.round(q * (Number(it.price) || 0));
+    return `<tr>
+      <td><b>${esc(it.name)}</b><br><span class="muted">${fmt(it.price)}đ / ${esc(it.unit || "")}</span></td>
+      <td class="num">${DB.roundQty(it.qty)} ${esc(it.unit || "")}</td>
+      <td class="num">${isPending
+        ? `<input class="online-actual" type="number" min="0" step="${step}" value="${DB.roundQty(q)}" data-order="${esc(o.id)}" data-item="${idx}" aria-label="Số lượng thực tế ${esc(it.name)}"> <span class="muted">${esc(it.unit || "")}</span>`
+        : `${DB.roundQty(q)} ${esc(it.unit || "")}`}</td>
+      <td class="num"><b data-line-total="${esc(o.id)}-${idx}">${fmt(lineTotal)}đ</b></td>
+    </tr>`;
+  }).join("");
+  const shipFee = Number(o.shipFee) || 0;
+  const total = onlineActualTotal(o);
+  const zalo = onlineZaloLink(o.customerPhone);
+  return `<div class="card online-card" data-order-card="${esc(o.id)}">
+    <div class="online-card-head">
+      <div><b>#${esc(o.code || "")}</b> ${onlineStatusBadge(o.status)} <span class="muted">· 🕐 ${esc(createdStr)}</span></div>
+      <label class="muted">Trạng thái:
+        <select data-online-status="${esc(o.id)}" aria-label="Đổi trạng thái đơn ${esc(o.code || "")}">
+          <option value="chờ xác nhận" ${o.status === "chờ xác nhận" ? "selected" : ""}>Chờ gọi chốt đơn</option>
+          <option value="đã xác nhận" ${o.status === "đã xác nhận" ? "selected" : ""}>Đã chốt · Đang giao</option>
+          <option value="hoàn thành" ${o.status === "hoàn thành" ? "selected" : ""}>Hoàn thành</option>
+          <option value="đã hủy" ${o.status === "đã hủy" ? "selected" : ""}>Đã hủy</option>
+        </select>
+      </label>
+    </div>
+    <div class="online-card-body">
+      <div class="online-customer">
+        <div class="online-sec-title">THÔNG TIN KHÁCH NHẬN HÀNG</div>
+        <div>👤 <b>${esc(o.customerName || "")}</b></div>
+        <div>📞 ${zalo ? `<a href="${zalo}" target="_blank" rel="noopener">${esc(o.customerPhone || "")}</a>` : esc(o.customerPhone || "")}</div>
+        <div>📍 ${esc(o.customerAddress || "—")}</div>
+        <div>💳 ${o.payment === "transfer" ? "Chuyển khoản ngân hàng" : "COD (tiền mặt khi nhận hàng)"}</div>
+        ${o.note ? `<div class="online-note"><b>Lưu ý của khách:</b> ${esc(o.note)}</div>` : ""}
+        <div class="online-actions">
+          ${isPending ? `<button class="btn btn-primary" type="button" data-online-complete="${esc(o.id)}">✓ Hoàn thành đơn</button>` : ""}
+          ${isConfirmed ? `<button class="btn btn-primary" type="button" data-online-delivered="${esc(o.id)}">✓ Đã giao xong</button>` : ""}
+          ${zalo ? `<a class="btn btn-zalo" href="${zalo}" target="_blank" rel="noopener">💬 Mở Zalo khách</a>` : ""}
+          ${isPending ? `<button class="btn btn-outline" type="button" data-online-cancel="${esc(o.id)}">Hủy đơn</button>` : ""}
+        </div>
+      </div>
+      <div class="online-weigh">
+        <div class="online-sec-title">CÂN SỐ LƯỢNG THỰC TẾ &amp; TÍNH PHÍ SHIP <span class="muted" style="float:right">Nhập số cân thực tế để tự động tính tiền</span></div>
+        <table class="online-table">
+          <thead><tr><th>Sản phẩm</th><th class="num">Khách đặt</th><th class="num">SL / Cân thực tế</th><th class="num">Thành tiền</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+        <div class="online-ship-row">
+          <label>Phí ship (VNĐ): <input class="online-ship" type="number" min="0" step="1000" value="${shipFee}" data-order="${esc(o.id)}" aria-label="Phí ship đơn ${esc(o.code || "")}"></label>
+          <span class="online-total">Tổng thanh toán sau cân &amp; ship: <b data-order-total="${esc(o.id)}">${fmt(total)}đ</b></span>
+        </div>
+        <div class="online-actions">
+          <button class="btn btn-outline" type="button" data-online-copy-customer="${esc(o.id)}">📋 Copy phiếu chốt đơn gửi Zalo khách</button>
+          <button class="btn btn-outline" type="button" data-online-copy-store="${esc(o.id)}">📋 Copy &amp; báo đơn vào nhóm Zalo cửa hàng</button>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+function bindOnlineCards(listEl) {
+  // Sửa số lượng thực tế / phí ship: tính lại tiền ngay, lưu nháp sau 800ms.
+  let saveTimer = null;
+  const recalc = (orderId) => {
+    const o = onlineOrdersCache.find((x) => x.id === orderId);
+    if (!o) return;
+    listEl.querySelectorAll(`[data-order="${orderId}"].online-actual`).forEach((inp) => {
+      const idx = Number(inp.dataset.item);
+      const v = Math.max(0, parseFloat(inp.value) || 0);
+      if (o.items[idx]) o.items[idx].actualQty = v;
+      const lineEl = listEl.querySelector(`[data-line-total="${orderId}-${idx}"]`);
+      if (lineEl && o.items[idx]) lineEl.textContent = fmt(Math.round(v * (Number(o.items[idx].price) || 0))) + "đ";
+    });
+    const shipInp = listEl.querySelector(`[data-order="${orderId}"].online-ship`);
+    if (shipInp) o.shipFee = Math.max(0, parseFloat(shipInp.value) || 0);
+    const totalEl = listEl.querySelector(`[data-order-total="${orderId}"]`);
+    if (totalEl) totalEl.textContent = fmt(onlineActualTotal(o)) + "đ";
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => saveOnlineDraft(orderId), 800);
+  };
+  listEl.querySelectorAll(".online-actual").forEach((inp) => inp.addEventListener("input", () => recalc(inp.dataset.order)));
+  listEl.querySelectorAll(".online-ship").forEach((inp) => inp.addEventListener("input", () => recalc(inp.dataset.order)));
+  listEl.querySelectorAll("[data-online-complete]").forEach((b) => (b.onclick = () => completeOnlineOrder(b.dataset.onlineComplete)));
+  listEl.querySelectorAll("[data-online-delivered]").forEach((b) => (b.onclick = () => markOnlineDelivered(b.dataset.onlineDelivered)));
+  listEl.querySelectorAll("[data-online-cancel]").forEach((b) => (b.onclick = () => cancelOnlineOrder(b.dataset.onlineCancel)));
+  listEl.querySelectorAll("[data-online-copy-customer]").forEach((b) => (b.onclick = () => {
+    const o = onlineOrdersCache.find((x) => x.id === b.dataset.onlineCopyCustomer);
+    if (o) copyText(onlineCustomerText(o), "Đã copy phiếu chốt đơn — dán vào Zalo khách.");
+  }));
+  listEl.querySelectorAll("[data-online-copy-store]").forEach((b) => (b.onclick = () => {
+    const o = onlineOrdersCache.find((x) => x.id === b.dataset.onlineCopyStore);
+    if (o) copyText(onlineStoreText(o), "Đã copy báo đơn — dán vào nhóm Zalo cửa hàng.");
+  }));
+  listEl.querySelectorAll("[data-online-status]").forEach((sel) => (sel.onchange = () => changeOnlineStatus(sel.dataset.onlineStatus, sel.value)));
+}
+// Lưu nháp số lượng thực tế + phí ship xuống Firestore (để tải lại không mất).
+async function saveOnlineDraft(orderId) {
+  const o = onlineOrdersCache.find((x) => x.id === orderId);
+  if (!o || o.status !== "chờ xác nhận") return;
+  try {
+    await firebase.firestore().collection("onlineOrders").doc(orderId).update({
+      items: (o.items || []).map((it) => ({ ...it, actualQty: onlineActualQty(it) })),
+      shipFee: Number(o.shipFee) || 0,
+      total: onlineActualTotal(o),
+    });
+  } catch (e) { console.warn("Lưu nháp đơn online chưa được:", e); }
+}
+async function completeOnlineOrder(id) {
   const o = onlineOrdersCache.find((x) => x.id === id);
   if (!o) return;
   if (o.status !== "chờ xác nhận") { notify("Đơn này đã được xử lý rồi."); return; }
-  // Kiểm tra tồn kho trước khi trừ (tránh trừ âm khi hàng vừa bán hết ở quầy).
+  const total = onlineActualTotal(o);
+  // Kiểm tra tồn kho theo số lượng THỰC TẾ (tránh trừ âm khi hàng vừa bán hết ở quầy).
   const db = DB.get();
   const short = [];
   for (const it of (o.items || [])) {
+    const need = onlineActualQty(it);
     const p = db.products.find((x) => x.id === it.productId);
     if (!p) { short.push(`${it.name} (không còn trong kho)`); continue; }
-    if ((Number(p.stock) || 0) < it.qty) short.push(`${it.name} (còn ${DB.roundQty(p.stock)} ${esc(p.unit)}, cần ${DB.roundQty(it.qty)})`);
+    if ((Number(p.stock) || 0) < need) short.push(`${it.name} (còn ${DB.roundQty(p.stock)} ${esc(p.unit)}, cần ${DB.roundQty(need)})`);
   }
   if (short.length) {
-    notify("Không đủ hàng để xác nhận: " + short.join("; ") + ".");
+    notify("Không đủ hàng để hoàn thành: " + short.join("; ") + ".");
     return;
   }
-  if (!await confirmBox("Xác nhận đơn online", `Xác nhận đơn ${o.code} (${fmt(o.total || 0)}đ) và trừ kho cho ${o.customerName}?`)) return;
-  // Trừ kho theo lô hết hạn trước (FEFO), rồi mới đổi trạng thái đơn.
+  if (!await confirmBox("Hoàn thành đơn online", `Hoàn thành đơn ${o.code} (${fmt(total)}đ) và trừ kho theo số lượng thực tế cho ${o.customerName}?`)) return;
+  // Trừ kho theo lô hết hạn trước (FEFO) với số lượng thực tế, rồi mới đổi trạng thái.
   for (const it of (o.items || [])) {
     const p = db.products.find((x) => x.id === it.productId);
     if (!p) continue;
-    DB.deductFromLots(p, it.qty);
+    DB.deductFromLots(p, onlineActualQty(it));
     await DB.put("products", p);
   }
-  await firebase.firestore().collection("onlineOrders").doc(id).update({ status: "đã xác nhận", confirmedAt: firebase.firestore.FieldValue.serverTimestamp() });
-  DB.logActivity(`Xác nhận đơn online ${o.code}`, o.total || 0, "🌐");
-  notify(`Đã xác nhận đơn ${o.code} và trừ kho.`);
+  await firebase.firestore().collection("onlineOrders").doc(id).update({
+    status: "đã xác nhận",
+    items: (o.items || []).map((it) => ({ ...it, actualQty: onlineActualQty(it) })),
+    shipFee: Number(o.shipFee) || 0,
+    total,
+    confirmedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  });
+  DB.logActivity(`Hoàn thành đơn online ${o.code}`, total, "🌐");
+  notify(`Đã hoàn thành đơn ${o.code} (${fmt(total)}đ) và trừ kho.`);
+  renderOnlineOrders();
+}
+async function markOnlineDelivered(id) {
+  const o = onlineOrdersCache.find((x) => x.id === id);
+  if (!o) return;
+  if (o.status !== "đã xác nhận") { notify("Đơn này chưa ở trạng thái đã chốt."); return; }
+  if (!await confirmBox("Đã giao xong", `Đánh dấu đơn ${o.code} đã giao xong cho ${o.customerName}?`)) return;
+  await firebase.firestore().collection("onlineOrders").doc(id).update({ status: "hoàn thành" });
+  DB.logActivity(`Giao xong đơn online ${o.code}`, o.total || 0, "🌐");
+  notify(`Đơn ${o.code} đã giao xong.`);
   renderOnlineOrders();
 }
 async function cancelOnlineOrder(id) {
@@ -1836,6 +2061,23 @@ async function cancelOnlineOrder(id) {
   notify(`Đã hủy đơn ${o.code}.`);
   renderOnlineOrders();
 }
+// Đổi trạng thái bằng dropdown: đi qua đúng luồng (hoàn thành thì trừ kho).
+async function changeOnlineStatus(id, newStatus) {
+  const o = onlineOrdersCache.find((x) => x.id === id);
+  if (!o || o.status === newStatus) return;
+  if (newStatus === "đã xác nhận") { await completeOnlineOrder(id); return; }
+  if (newStatus === "hoàn thành") {
+    if (o.status === "đã xác nhận") { await markOnlineDelivered(id); return; }
+    notify("Đơn phải ở trạng thái đã chốt mới giao xong được.");
+    renderOnlineOrders();
+    return;
+  }
+  if (newStatus === "đã hủy") { await cancelOnlineOrder(id); return; }
+  if (newStatus === "chờ xác nhận") {
+    notify("Không đưa đơn đã xử lý về lại chờ xác nhận được.");
+    renderOnlineOrders();
+  }
+}
 async function refreshOnlineBadge(cache) {
   const badge = $("#onlineBadge");
   if (!badge) return;
@@ -1845,10 +2087,12 @@ async function refreshOnlineBadge(cache) {
     badge.hidden = n <= 0;
     badge.textContent = String(n);
   } catch (e) { badge.hidden = true; }
+}
 
 // ---------- Tab "Web bán hàng": chỉnh sửa giao diện trang bán hàng ----------
 // Cài đặt giao diện lưu ở Firestore collection "shopSettings", doc "main":
-// heroImage, slogan1, slogan2, logoImage, storeName, tagline1, tagline2.
+// heroImage, slogan1, slogan2, logoImage, storeName, tagline1, tagline2,
+// heroPosition (0–100, vị trí dọc của ảnh bìa).
 // Thiếu field nào thì trang shop giữ mặc định trong HTML của nó.
 // Thứ tự hiển thị: category.shopOrder, product.shopOrder (số, tăng dần).
 const SHOP_SETTINGS_DEFAULTS = {
@@ -1867,11 +2111,21 @@ async function getShopSettings() {
 async function saveShopSettings(patch, msg) {
   await firebase.firestore().collection("shopSettings").doc("main").set(patch, { merge: true });
   if (msg) notify(msg);
-  reloadShopPreview();
 }
-function reloadShopPreview() {
-  const f = $("#shopPreview");
-  if (f) f.src = f.src; // tải lại khung xem trước cho thấy thay đổi
+// Ảnh mặc định của shop (ảnh bìa + logo đang nhúng trong shop/index.html).
+// Lấy 1 lần từ trang shop thật rồi nhớ lại, để khung xem trước giống hệt shop.
+let shopDefaultsCache = null;
+async function getShopDefaults() {
+  if (shopDefaultsCache) return shopDefaultsCache;
+  shopDefaultsCache = {};
+  try {
+    const html = await (await fetch("./shop/")).text();
+    const hero = html.match(/background-image:url\(data:image\/jpeg;base64,([A-Za-z0-9+/=]+)\)/);
+    if (hero) shopDefaultsCache.heroImage = "data:image/jpeg;base64," + hero[1];
+    const logo = html.match(/id="shopLogo"[^>]*src="data:image\/jpeg;base64,([^"]+)"/);
+    if (logo) shopDefaultsCache.logoImage = "data:image/jpeg;base64," + logo[1];
+  } catch (e) { console.warn("Không tải được ảnh mặc định của shop:", e); }
+  return shopDefaultsCache;
 }
 // Nén ảnh cho web: ảnh bìa tối đa 1600px, logo tối đa 512px, JPEG nền trắng.
 function resizeShopImage(file, maxDim, quality) {
@@ -1920,15 +2174,18 @@ function shopStockOk(p) {
 async function renderShopSettings() {
   const db = DB.get();
   const settings = await getShopSettings();
-  // --- Điền form giao diện (không đè lên ô đang gõ) ---
+  const defaults = await getShopDefaults();
+  // --- Điền form ở cột trái (không đè lên ô đang gõ) ---
   const heroThumb = $("#shopHeroThumb");
   if (heroThumb) {
-    if (settings.heroImage) { heroThumb.src = settings.heroImage; heroThumb.style.display = ""; }
+    const src = settings.heroImage || defaults.heroImage;
+    if (src) { heroThumb.src = src; heroThumb.style.display = ""; }
     else heroThumb.style.display = "none";
   }
   const logoThumb = $("#shopLogoThumb");
   if (logoThumb) {
-    if (settings.logoImage) { logoThumb.src = settings.logoImage; logoThumb.style.display = ""; }
+    const src = settings.logoImage || defaults.logoImage;
+    if (src) { logoThumb.src = src; logoThumb.style.display = ""; }
     else logoThumb.style.display = "none";
   }
   const setVal = (id, v) => {
@@ -1941,7 +2198,7 @@ async function renderShopSettings() {
   setVal("#shopTagline1", settings.tagline1 ?? SHOP_SETTINGS_DEFAULTS.tagline1);
   setVal("#shopTagline2", settings.tagline2 ?? SHOP_SETTINGS_DEFAULTS.tagline2);
 
-  // --- Đổi ảnh bìa / logo ---
+  // --- Đổi ảnh bìa / logo (cả nút ở cột trái lẫn nút 📷 ở góc ảnh xem trước) ---
   const heroFile = $("#shopHeroFile");
   if (heroFile) heroFile.onchange = async () => {
     const f = heroFile.files && heroFile.files[0];
@@ -1969,13 +2226,13 @@ async function renderShopSettings() {
   if (heroReset) heroReset.onclick = async () => {
     await firebase.firestore().collection("shopSettings").doc("main").update({ heroImage: firebase.firestore.FieldValue.delete() });
     notify("Đã về ảnh bìa mặc định.");
-    reloadShopPreview(); renderShopSettings();
+    renderShopSettings();
   };
   const logoReset = $("#shopLogoResetBtn");
   if (logoReset) logoReset.onclick = async () => {
     await firebase.firestore().collection("shopSettings").doc("main").update({ logoImage: firebase.firestore.FieldValue.delete() });
     notify("Đã về logo mặc định.");
-    reloadShopPreview(); renderShopSettings();
+    renderShopSettings();
   };
   const sloganSave = $("#shopSloganSaveBtn");
   if (sloganSave) sloganSave.onclick = async () => {
@@ -1991,11 +2248,103 @@ async function renderShopSettings() {
     }, "Đã lưu tên & giới thiệu.");
     renderShopSettings();
   };
-  const previewReload = $("#shopPreviewReloadBtn");
-  if (previewReload) previewReload.onclick = () => { reloadShopPreview(); notify("Đã tải lại xem trước."); };
 
+  renderWebShopPreview(db, settings, defaults);
   renderShopCatList(db);
   renderShopProdList(db);
+}
+
+// Khung xem trước trực tiếp: vẽ đúng như shop thật (ảnh bìa + slogan,
+// logo + tên + giới thiệu, rồi các nhóm hàng). Nút 📷 ở góc ảnh bìa/logo
+// để đổi ảnh ngay tại chỗ (kiểu Facebook); kéo ảnh bìa lên/xuống để
+// chỉnh vị trí hiển thị, thả ra là tự lưu.
+function renderWebShopPreview(db, settings, defaults) {
+  const wrap = $("#webshopPreview");
+  if (!wrap) return;
+  const heroImg = settings.heroImage || defaults.heroImage || "";
+  const logoImg = settings.logoImage || defaults.logoImage || "";
+  const slogan1 = settings.slogan1 ?? SHOP_SETTINGS_DEFAULTS.slogan1;
+  const slogan2 = settings.slogan2 ?? SHOP_SETTINGS_DEFAULTS.slogan2;
+  const storeName = settings.storeName ?? SHOP_SETTINGS_DEFAULTS.storeName;
+  const tag1 = settings.tagline1 ?? SHOP_SETTINGS_DEFAULTS.tagline1;
+  const tag2 = settings.tagline2 ?? SHOP_SETTINGS_DEFAULTS.tagline2;
+  const heroPos = (typeof settings.heroPosition === "number" ? settings.heroPosition : 50);
+  const cats = sortByShopOrder(db.categories.filter((c) => c.shopVisible !== false), (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "vi"));
+  const fmtMoney = (n) => Math.round(Number(n) || 0).toLocaleString("vi-VN");
+  const fmtQty = (q) => DB.roundQty(q).toLocaleString("vi-VN", { maximumFractionDigits: 3 });
+  let groupsHtml = "";
+  for (const c of cats) {
+    const items = sortByShopOrder(
+      db.products.filter((p) => p.categoryId === c.id && shopStockOk(p)),
+      (a, b) => String(b.code || "").localeCompare(String(a.code || ""))).slice(0, 8);
+    if (!items.length) continue;
+    groupsHtml += `<section class="pv-group">
+      <div class="pv-group-head"><h2>${esc(c.name)}</h2><div class="gcount">${items.length} món còn hàng</div></div>
+      <div class="pv-grid">${items.map((p) => `<div class="pv-card">
+        <div class="pv-thumb">${p.image ? `<img src="${esc(p.image)}" alt="">` : "🖼️"}</div>
+        <div class="pv-body"><div class="pv-name">${esc(p.name)}</div>
+        <div class="pv-price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
+        <div class="pv-meta">Còn ${fmtQty(p.stock)} ${esc(p.unit)}</div></div>
+      </div>`).join("")}</div>
+    </section>`;
+  }
+  wrap.innerHTML = `
+    <div class="pv-hero" id="pvHero" style="${heroImg ? `background-image:url(${heroImg});` : ""}background-position:center ${heroPos}%">
+      <h1>${esc(slogan1)}<br><span class="tone">${esc(slogan2)}</span></h1>
+      <button class="pv-edit-btn" type="button" data-pv-edit="hero" title="Đổi ảnh bìa">📷</button>
+      <span class="pv-drag-hint">Kéo ảnh lên/xuống để chỉnh vị trí</span>
+    </div>
+    <div class="pv-head">
+      <div class="pv-brand">
+        <span class="pv-logo-wrap">${logoImg ? `<img class="pv-logo" src="${logoImg}" alt="Logo">` : `<span class="pv-logo-fallback">F</span>`}<button class="pv-edit-btn pv-edit-logo" type="button" data-pv-edit="logo" title="Đổi logo">📷</button></span>
+        <span><span class="pv-name">${esc(storeName)}</span>
+        <span class="pv-tag">${esc(tag1)}</span>
+        <span class="pv-tag">${esc(tag2)}</span></span>
+      </div>
+      <span class="pv-cart">🛒 Giỏ hàng <b>0</b></span>
+    </div>
+    ${groupsHtml || '<p class="muted" style="padding:16px">Chưa có mặt hàng nào đủ 1 đơn vị tồn để lên web.</p>'}
+    <p class="muted" style="padding:0 16px 16px">Đây là khung xem trước — khách không bấm mua được ở đây. Mở trang bán hàng thật bằng nút “Mở trang bán hàng” ở trên.</p>`;
+
+  // Nút 📷 ở góc ảnh: bấm là mở khung chọn ảnh (dùng chung input ở cột trái).
+  wrap.querySelectorAll("[data-pv-edit]").forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    const input = b.dataset.pvEdit === "hero" ? $("#shopHeroFile") : $("#shopLogoFile");
+    if (input) input.click();
+  }));
+
+  // Kéo ảnh bìa lên/xuống để chỉnh vị trí hiển thị (kiểu Facebook).
+  const hero = $("#pvHero");
+  if (hero && heroImg) {
+    let dragging = false, startY = 0, startPos = heroPos, curPos = heroPos;
+    const setPos = (p) => {
+      curPos = Math.max(0, Math.min(100, p));
+      hero.style.backgroundPosition = `center ${curPos}%`;
+    };
+    hero.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("[data-pv-edit]")) return; // bấm nút 📷 thì không kéo
+      dragging = true; startY = e.clientY; startPos = curPos;
+      hero.setPointerCapture(e.pointerId);
+      hero.style.cursor = "grabbing";
+    });
+    hero.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const rect = hero.getBoundingClientRect();
+      // Kéo xuống = thấy phần trên của ảnh (pos giảm); kéo lên = thấy phần dưới (pos tăng).
+      setPos(startPos - ((e.clientY - startY) / Math.max(1, rect.height)) * 100);
+    });
+    const endDrag = async () => {
+      if (!dragging) return;
+      dragging = false;
+      hero.style.cursor = "";
+      if (Math.abs(curPos - startPos) >= 1) {
+        await saveShopSettings({ heroPosition: Math.round(curPos) });
+        notify("Đã lưu vị trí ảnh bìa.");
+      }
+    };
+    hero.addEventListener("pointerup", endDrag);
+    hero.addEventListener("pointercancel", () => { dragging = false; hero.style.cursor = ""; setPos(startPos); });
+  }
 }
 
 function renderShopCatList(db) {
@@ -2026,7 +2375,7 @@ function renderShopCatList(db) {
     await DB.put("categories", cat);
     DB.logActivity(`${cb.checked ? "Hiện" : "Ẩn"} loại hàng “${cat.name}” trên web bán hàng`, 0, "🌐");
     notify(cb.checked ? `Đã hiển thị “${cat.name}” trên web.` : `Đã ẩn “${cat.name}” khỏi web.`);
-    reloadShopPreview(); renderShopSettings();
+    renderShopSettings();
   }));
   const moveCat = async (id, dir) => {
     const idx = cats.findIndex((c) => c.id === id);
@@ -2035,7 +2384,7 @@ function renderShopCatList(db) {
     [cats[idx], cats[j]] = [cats[j], cats[idx]];
     await reorderShopItems("categories", cats);
     DB.logActivity(`Đổi vị trí loại hàng “${cats[j].name}” trên web bán hàng`, 0, "🌐");
-    reloadShopPreview(); renderShopSettings();
+    renderShopSettings();
   };
   el.querySelectorAll("[data-cat-up]").forEach((b) => (b.onclick = () => moveCat(b.dataset.catUp, -1)));
   el.querySelectorAll("[data-cat-down]").forEach((b) => (b.onclick = () => moveCat(b.dataset.catDown, 1)));
@@ -2076,12 +2425,12 @@ function renderShopProdList(db) {
     [items[idx], items[j]] = [items[j], items[idx]];
     await reorderShopItems("products", items);
     DB.logActivity(`Đổi vị trí món “${p.name}” trên web bán hàng`, 0, "🌐");
-    reloadShopPreview(); renderShopSettings();
+    renderShopSettings();
   };
   el.querySelectorAll("[data-prod-up]").forEach((b) => (b.onclick = () => moveProd(b.dataset.prodUp, -1)));
   el.querySelectorAll("[data-prod-down]").forEach((b) => (b.onclick = () => moveProd(b.dataset.prodDown, 1)));
 }
-}
+
 $("#onlineRefreshBtn").addEventListener("click", () => renderOnlineOrders());
 function openOrderDetail(o) {
   const db = DB.get();

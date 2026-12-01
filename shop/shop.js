@@ -98,6 +98,7 @@
   function applyShopSettings(s) {
     if (!s) return;
     if (s.heroImage) { const h = $("#heroSec"); if (h) h.style.backgroundImage = `url(${s.heroImage})`; }
+    if (typeof s.heroPosition === "number") { const h = $("#heroSec"); if (h) h.style.backgroundPosition = `center ${Math.max(0, Math.min(100, s.heroPosition))}%`; }
     if (s.slogan1 || s.slogan2) {
       const h1 = $("#heroSlogan");
       if (h1) h1.innerHTML = `${esc(s.slogan1 || "")}<br><span class="tone">${esc(s.slogan2 || "")}</span>`;
