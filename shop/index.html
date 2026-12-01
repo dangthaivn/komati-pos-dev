@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Farm Plus — Đặt trái cây online</title>
+<meta name="description" content="Farm Plus — Đặt trái cây, bánh kẹo online. Nhận tại cửa hàng 13 Trần Quang Khải, TP Huế hoặc giao hàng tận nơi.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; }
+:root { --blue: #0b5ed7; --blue-dark: #0a4cb0; --blue-light: #e8f0fe; --red: #dc2626; --green: #16a34a; --line: #e2e8f0; --muted: #64748b; }
+html, body { margin: 0; padding: 0; }
+body { font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; color: #0f172a; font-size: 15px; line-height: 1.5; }
+button, input, select, textarea { font-family: inherit; font-size: inherit; }
+img { display: block; max-width: 100%; }
+
+/* Header */
+.shop-head { background: var(--blue); color: #fff; padding: 14px 16px 12px; position: sticky; top: 0; z-index: 30; }
+.shop-head .row { display: flex; align-items: center; gap: 10px; max-width: 960px; margin: 0 auto; }
+.shop-logo { width: 40px; height: 40px; flex: none; border-radius: 12px; background: #fff; color: var(--blue); font-size: 24px; display: flex; align-items: center; justify-content: center; }
+.shop-head h1 { font-size: 19px; margin: 0; line-height: 1.2; }
+.shop-head .sub { font-size: 12.5px; opacity: .9; margin-top: 1px; }
+.shop-head .hotline { margin-left: auto; text-align: right; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.shop-head .hotline small { display: block; font-weight: 400; opacity: .85; font-size: 11.5px; }
+
+/* Tìm kiếm + nhóm hàng */
+.shop-tools { background: #fff; border-bottom: 1px solid var(--line); padding: 10px 12px 8px; position: sticky; top: 66px; z-index: 20; }
+.shop-tools .inner { max-width: 960px; margin: 0 auto; }
+#shopSearch { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; outline: none; }
+#shopSearch:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-light); }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 2px 2px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; padding: 7px 13px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: 13.5px; font-weight: 600; color: #334155; cursor: pointer; }
+.chip.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+/* Lưới hàng */
+.shop-grid { max-width: 960px; margin: 0 auto; padding: 12px; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+@media (min-width: 720px) { .shop-grid { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1024px) { .shop-grid { grid-template-columns: repeat(4, 1fr); } }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; }
+.card .thumb { aspect-ratio: 1; background: #f8fafc; display: flex; align-items: center; justify-content: center; font-size: 44px; overflow: hidden; }
+.card .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.card .body { padding: 10px 11px 12px; display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.card .name { font-weight: 700; font-size: 14px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 38px; }
+.card .price { color: var(--blue); font-weight: 800; font-size: 15.5px; }
+.card .meta { color: var(--muted); font-size: 12.5px; }
+.card .add { margin-top: 7px; width: 100%; padding: 8px; border: none; border-radius: 9px; background: var(--blue); color: #fff; font-weight: 700; cursor: pointer; }
+.card .add:active { background: var(--blue-dark); }
+
+/* Trạng thái */
+.shop-status { max-width: 960px; margin: 0 auto; padding: 28px 16px; text-align: center; color: var(--muted); }
+.shop-status .big { font-size: 40px; margin-bottom: 6px; }
+.shop-count { max-width: 960px; margin: 0 auto; padding: 10px 16px 0; color: var(--muted); font-size: 13px; }
+
+/* Nút giỏ nổi */
+#cartFab { position: fixed; right: 14px; bottom: 16px; z-index: 40; display: flex; align-items: center; gap: 8px; padding: 13px 18px; border: none; border-radius: 999px; background: var(--blue); color: #fff; font-weight: 800; font-size: 15px; box-shadow: 0 6px 20px rgba(11,94,215,.4); cursor: pointer; }
+#cartFab .count { background: #fff; color: var(--blue); min-width: 22px; height: 22px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 12.5px; padding: 0 5px; }
+#cartFab:disabled { opacity: .45; }
+
+/* Modal (bottom sheet trên điện thoại) */
+.shop-modal { position: fixed; inset: 0; z-index: 50; background: rgba(15,23,42,.55); display: flex; align-items: flex-end; justify-content: center; }
+.shop-modal[hidden] { display: none; }
+.sheet { background: #fff; width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; border-radius: 18px 18px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+@media (min-width: 720px) { .shop-modal { align-items: center; padding: 20px; } .sheet { border-radius: 18px; } }
+.sheet h2 { margin: 0 0 4px; font-size: 18px; }
+.sheet .muted { color: var(--muted); font-size: 13.5px; }
+.sheet .close-x { float: right; border: none; background: #f1f5f9; width: 32px; height: 32px; border-radius: 50%; font-size: 16px; cursor: pointer; }
+.detail-img { width: 100%; aspect-ratio: 4/3; object-fit: cover; border-radius: 12px; background: #f8fafc; }
+.detail-img-ph { width: 100%; aspect-ratio: 4/3; border-radius: 12px; background: #f8fafc; display: flex; align-items: center; justify-content: center; font-size: 64px; }
+.detail-price { color: var(--blue); font-weight: 800; font-size: 20px; margin: 10px 0 2px; }
+.qty-row { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
+.qty-row .step { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 20px; font-weight: 700; cursor: pointer; }
+.qty-row .qv { min-width: 72px; text-align: center; font-weight: 800; font-size: 17px; }
+.btn { padding: 12px 16px; border-radius: 10px; border: 1px solid var(--line); background: #fff; font-weight: 700; cursor: pointer; }
+.btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; width: 100%; font-size: 16px; }
+.btn-primary:active { background: var(--blue-dark); }
+.btn-primary:disabled { opacity: .5; }
+.btn-outline { background: #fff; }
+.btn-danger { background: var(--red); border-color: var(--red); color: #fff; }
+.btn-block { width: 100%; }
+
+/* Giỏ + form đặt đơn */
+.cart-line { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: center; }
+.cart-line .thumb { width: 56px; height: 56px; flex: none; border-radius: 10px; background: #f8fafc; display: flex; align-items: center; justify-content: center; font-size: 26px; overflow: hidden; }
+.cart-line .thumb img { width: 100%; height: 100%; object-fit: cover; }
+.cart-line .info { flex: 1; min-width: 0; }
+.cart-line .nm { font-weight: 700; font-size: 14px; }
+.cart-line .pr { color: var(--muted); font-size: 13px; }
+.cart-line .step { display: flex; align-items: center; gap: 6px; }
+.cart-line .step button { width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 16px; font-weight: 700; cursor: pointer; }
+.cart-line .step .qv { min-width: 44px; text-align: center; font-weight: 700; font-size: 13.5px; }
+.cart-total { display: flex; justify-content: space-between; font-weight: 800; font-size: 17px; padding: 12px 0 4px; }
+.field { margin: 10px 0; }
+.field label { display: block; font-weight: 700; font-size: 13.5px; margin-bottom: 5px; }
+.field input, .field textarea, .field select { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 15px; outline: none; }
+.field input:focus, .field textarea:focus { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-light); }
+.field .req { color: var(--red); }
+.radio-row { display: flex; gap: 8px; }
+.radio-pill { flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 11px 8px; text-align: center; cursor: pointer; font-weight: 700; font-size: 14px; }
+.radio-pill input { display: none; }
+.radio-pill.on { border-color: var(--blue); background: var(--blue-light); color: var(--blue-dark); }
+.radio-pill small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.form-err { color: var(--red); font-size: 13.5px; font-weight: 600; margin: 6px 0; min-height: 18px; }
+.success-ico { font-size: 56px; text-align: center; }
+.success-code { text-align: center; font-size: 22px; font-weight: 800; color: var(--blue); letter-spacing: 1px; margin: 6px 0; }
+.shop-foot { max-width: 960px; margin: 0 auto; padding: 18px 16px 90px; color: var(--muted); font-size: 13px; text-align: center; }
+#shopToast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 60; background: #0f172a; color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.25); display: none; max-width: 92vw; text-align: center; }
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="../firebase-config.js"></script>
+</head>
+<body>
+<header class="shop-head">
+  <div class="row">
+    <div class="shop-logo">🍎</div>
+    <div>
+      <h1>Farm Plus</h1>
+      <div class="sub">Trái cây tươi · Bánh kẹo · Giao tận nơi</div>
+    </div>
+    <div class="hotline">📞 0775 657585<small>13 Trần Quang Khải, TP Huế</small></div>
+  </div>
+</header>
+
+<div class="shop-tools">
+  <div class="inner">
+    <input id="shopSearch" type="search" placeholder="Tìm trái cây, bánh kẹo… (gõ không dấu vẫn ra)" autocomplete="off">
+    <div class="chips" id="shopCats"></div>
+  </div>
+</div>
+
+<div class="shop-count" id="shopCount"></div>
+<main class="shop-grid" id="shopGrid"></main>
+<div class="shop-status" id="shopStatus"><div class="big">⏳</div>Đang tải hàng hóa…</div>
+
+<button id="cartFab" type="button" disabled>🛒 <span class="count" id="cartCount">0</span> · <span id="cartTotal">0đ</span></button>
+
+<!-- Chi tiết món -->
+<div class="shop-modal" id="detailModal" hidden>
+  <div class="sheet" id="detailSheet"></div>
+</div>
+
+<!-- Giỏ + đặt đơn -->
+<div class="shop-modal" id="cartModal" hidden>
+  <div class="sheet">
+    <button class="close-x" type="button" data-close="cartModal">✕</button>
+    <h2>🛒 Giỏ hàng</h2>
+    <div class="muted">Kiểm tra lại rồi điền thông tin để đặt đơn. Cửa hàng sẽ gọi xác nhận trước khi giao.</div>
+    <div id="cartLines"></div>
+    <div class="cart-total"><span>Tổng tiền hàng</span><span id="cartSum">0đ</span></div>
+    <div class="muted" id="shipNote" style="margin-bottom:6px">Nhận tại cửa hàng: miễn phí · Giao hàng: phí ship nhân viên báo lại khi xác nhận đơn.</div>
+    <hr style="border:none;border-top:1px solid var(--line);margin:10px 0">
+    <h2 style="font-size:16px">Thông tin đặt hàng</h2>
+    <div class="field"><label>Tên của bạn <span class="req">*</span></label><input id="coName" placeholder="VD: Nguyễn Văn A" autocomplete="name"></div>
+    <div class="field"><label>Số điện thoại <span class="req">*</span></label><input id="coPhone" type="tel" placeholder="VD: 0905 123 456" autocomplete="tel"></div>
+    <div class="field"><label>Địa chỉ nhận hàng <span class="req">*</span></label><input id="coAddress" placeholder="Số nhà, đường, phường… (nhận tại cửa hàng thì ghi “Nhận tại cửa hàng”)"></div>
+    <div class="field"><label>Nhận hàng bằng cách</label>
+      <div class="radio-row">
+        <label class="radio-pill on" data-del="pickup"><input type="radio" name="delivery" value="pickup" checked>🏪 Nhận tại cửa hàng<small>13 Trần Quang Khải</small></label>
+        <label class="radio-pill" data-del="delivery"><input type="radio" name="delivery" value="delivery">🚚 Giao hàng tận nơi<small>Phí ship báo sau</small></label>
+      </div>
+    </div>
+    <div class="field"><label>Thanh toán</label>
+      <div class="radio-row">
+        <label class="radio-pill on" data-pay="cod"><input type="radio" name="payment" value="cod" checked>💵 COD<small>Trả tiền khi nhận hàng</small></label>
+        <label class="radio-pill" data-pay="transfer"><input type="radio" name="payment" value="transfer">🏦 Chuyển khoản<small>Nhân viên gửi STK sau</small></label>
+      </div>
+    </div>
+    <div class="field"><label>Ghi chú</label><textarea id="coNote" rows="2" placeholder="VD: Giao buổi chiều, gọi trước 15 phút…"></textarea></div>
+    <div class="form-err" id="coErr"></div>
+    <button class="btn btn-primary" type="button" id="coSubmit">Đặt đơn</button>
+    <button class="btn btn-outline btn-block" type="button" data-close="cartModal" style="margin-top:8px">Tiếp tục mua hàng</button>
+  </div>
+</div>
+
+<!-- Đặt đơn xong -->
+<div class="shop-modal" id="successModal" hidden>
+  <div class="sheet" style="text-align:center">
+    <div class="success-ico">✅</div>
+    <h2>Đặt đơn thành công!</h2>
+    <div class="muted">Mã đơn của bạn:</div>
+    <div class="success-code" id="successCode"></div>
+    <p class="muted" style="margin:6px 0 16px">Cửa hàng sẽ gọi điện xác nhận đơn trong ít phút nữa.<br>Bạn giữ mã đơn để đối chiếu khi nhận hàng nhé.</p>
+    <button class="btn btn-primary" type="button" data-close="successModal">Tiếp tục mua hàng</button>
+  </div>
+</div>
+
+<div class="shop-foot">
+  Farm Plus — 13 Trần Quang Khải, TP Huế · 📞 0775 657585<br>
+  Mở cửa mỗi ngày · Trái cây tươi về mỗi sáng
+</div>
+<div id="shopToast"></div>
+<script src="shop.js"></script>
+</body>
+</html>

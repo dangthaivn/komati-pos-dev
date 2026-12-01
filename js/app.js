@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v89-dev";
+const APP_VERSION = "v90-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -143,6 +143,7 @@ function enterApp() {
   applyPermissions();
   showView("dashboard");
   checkExpiry();
+  refreshOnlineBadge(); // số đơn online chờ xác nhận hiện trên tab Đơn online.
   // Mở app từ thông báo đẩy: vào thẳng tab Đơn hàng.
   if (window.location.hash === "#orders") {
     showView("orders");
@@ -201,7 +202,7 @@ async function initPushNotifications() {
 }
 $("#logoutBtn").addEventListener("click", () => { Auth.logout(); location.reload(); });
 function applyPermissions() {
-  const map = { dashboard: "dashboard", products: "products", orders: "orders", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
+  const map = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
   $$(".nav-tab, .bn-tab").forEach((b) => {
     const v = b.dataset.view;
     if (v === "more") return;
@@ -212,13 +213,13 @@ function applyPermissions() {
 /* ---------- Điều hướng ---------- */
 function showView(name) {
   if (name === "more") { openMoreMenu(); return; }
-  const permMap = { dashboard: "dashboard", products: "products", orders: "orders", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
+  const permMap = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
   if (permMap[name] && !Auth.can(permMap[name])) { notify("Tài khoản này không có quyền xem mục này."); return; }
   currentView = name;
   $$(".view").forEach((v) => (v.hidden = v.id !== "view-" + name));
   $$(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   $$(".bn-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
-  ({ dashboard: renderDashboard, products: renderProducts, orders: renderOrders, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
+  ({ dashboard: renderDashboard, products: renderProducts, orders: renderOrders, onlineOrders: renderOnlineOrders, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
   // Vào tab Bán hàng trên điện thoại: chỉ hiện phần tìm kiếm hàng hóa.
   if (name === "pos" && typeof setPosMobileView === "function") setPosMobileView("pick");
   window.scrollTo({ top: 0 });
@@ -227,9 +228,9 @@ $("#topnav").addEventListener("click", (e) => { const b = e.target.closest(".nav
 $("#bottomnav").addEventListener("click", (e) => { const b = e.target.closest(".bn-tab"); if (b) showView(b.dataset.view); });
 $("#posBtn").addEventListener("click", () => showView("pos"));
 function openMoreMenu() {
-  const items = [["employees", "👥 Nhân viên"], ["cashbook", "💰 Sổ quỹ"], ["print", "🖨️ In ấn"]];
+  const items = [["employees", "👥 Nhân viên"], ["cashbook", "💰 Sổ quỹ"], ["print", "🖨️ In ấn"], ["onlineOrders", "🌐 Đơn online", "orders"]];
   const card = openModal(`<h3>Mục khác</h3><div style="display:grid;gap:8px;margin-top:12px">
-    ${items.filter(([v]) => Auth.can(v)).map(([v, l]) => `<button class="btn btn-outline" data-go="${v}" type="button" style="text-align:left">${l}</button>`).join("")}
+    ${items.filter(([v, , perm]) => Auth.can(perm || v)).map(([v, l]) => `<button class="btn btn-outline" data-go="${v}" type="button" style="text-align:left">${l}</button>`).join("")}
     <button class="btn btn-outline" id="moreLogout" type="button" style="text-align:left"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAYAAADimHc4AAAGFklEQVR4nO2dyYscVRjAf73M9ERlNFESxXgQTEJEk2iMJ8UoahYVIcnFKAgu8aIg3vwPBD148KB4EcUluAdUFEFQVGJwNA4ZXCIGIy6ghMmMzjjT3eXhex9V09bM9Db1vap5Pyi6U1tev9/b66ukFEXRMDANlAhkSQQMVZHMnzFOzLKlTCj5lpTK1ilY7gQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxgQBxlStE9BHkr+liQQ+RUZpaZsiCain7Cu7LWrZvKEIAkpIJj8ErAO+AI4Cx4FJpDYkqbhrIuKaYkYpiqIa8K9lInqgAjSAPcDrLcd+AcaAL4EjwChwgvSaogWxyf+FLSW1vNeAMiJgrfucAQYRMWvddrM7dwb4CRFxBBEzBvzGXClaOzLBJwFamjtBM2rWXT/gvs8CQy3nDgIb3LbP7TsN/AB8jUj5HPiGDCX4JKDTzE+iAcZV4DPgbuAKYCtwFXApcFHKdcPunK3AvUim3wm8THcFomN8EFBCSucTwHVIG5w2PymRHskdAauQzNJMO+G2N905ZwKXAJuBbcCVSE04N3GfKWAFsBsRkEnUuLUAzbBrgAd7vJe24zoqqhCPdP5GRkZHgefdeecBG4EtwD3A5e78TN+VsBagnIWIqCO1odfS12z51NqjNasB/Al84rYLEBF6bmb4IkCbjzLwB/Cw27dQZ9h019SBXcB9C9xfJ2DJIaY2fQ3gjO6T3hu+CEiW1NPAwQ6vPwe4v8NrIuJal+XYfw6+CEhSAWrEtaK15CoRkv460snmEl8ERC3fG0ima8daJl1CKXFuLvFlOVpLep24L2gCVwM73HdfCktfsRagJf9XpDRXgb+Qmexm4B3gXeAmRE7hJFgLaCIZP4LMQJ8C7kLa9PeQsXoTOISs6RROgrUAiGvBS8iS8nfAP8AjxH3AIPA2BZTggwClgmSspukV4A7i/qCQErIWUEYyLm0rJc4pI6uZrwH7E8dVwg5EwkCGaV8SshagQ8t2tml3zUHgRuAUMuSsAW8BO5EFNJ9qccdkVY21GTkAbEdGOe1mXAWYQASsQuSohD3IKCm3zVHWArYj7Xq3RIiQJtL8HAKuB8Z7TJ8ZWVfffq00RkjaJ5AH75U+3TdzsqoBulTwBvAz0pa3K7+KlPB9wCak+RpAmqRdwFfAtf1MbJZkLeBVt3XKTmReoJk/jmT+YURkWqRDLsi689KYnHYYQEY5+4EXiSdsE8hjw8PIUHU69eqckLWAhR5yqxytLVPAXuAF4qiHKeBW5MG7LkXnGp/G0K0PR/YiD8f1ydc0cBvwMQXJfPBDgDZJB4DnkFXQIeBJ4pnuDHA78BEFynywn8BoVMQ24Bm3bwsSNrIb+AA4H2l2PqRgmQ/2ApQ1xHGZw0i6RoFbEAHvU8DMB38E6LxAYz01OGvEHc/1UHMhfBFQavmuM1vtA+abuGn6fejLusIXAUkaxOHyi5V6PT65dMlZWnwRoCU4As5Ggqz0ceV8YSl6XQO4wZ3XzVrTfDGnmeCLAB0N1YHVwLNd3GOxp2Slli1KfM528ff1BV8EjCMS+rWqqf2I1iwdYbWGOTaQCOnVzBWSGdYCNP7zU+Ax4vD05HtcaWigrQZmrWFu/H9aqa4hb8xsAC5z20bgYmAlMtnrZyFoC2sBEGfWoz3c4wHg6cSfVwLrkQzehLygsQ64EBGRhu4/1UM6OsYHAYo+6eoEnZxpqa0j0XTfIzFF7TKJPKcYAR4nrllLjk8CuvnBGnZeddfPIiV5vnDzJhL+fhw4hrwPdgz4EXlZL/MYU58EdIP2ESeRWrAicWzC7f8WyehR9/2kO5aG1sLMOuK8vycMc1/UXo+8hjSGlPLfSc/M5Gzb8i36WhEELEZyROXbP1eQ+xe1kyR/S3L2nEln2i1FEpDL1dLcriIWhSDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAmCDAGP3/VQI2RFXisGyz13SWKREw9B8vn2BSHyT9WQAAAABJRU5ErkJggg==" class="logout-icon logout-icon-dark" alt=""> Đăng xuất</button>
     <button class="btn btn-outline" id="moreUpdate" type="button" style="text-align:left">⟳ Kiểm tra bản mới</button>
     <button class="btn btn-outline" id="moreClose" type="button" style="text-align:left">✕ Đóng</button>
@@ -1736,6 +1737,116 @@ $("#bulkDeleteOrders").addEventListener("click", async () => {
     orderSel.clear(); renderOrders();
   }
 });
+
+/* ---------- ĐƠN ONLINE (khách đặt trên trang bán hàng) ---------- */
+// Đơn online nằm ở collection riêng "onlineOrders" (không qua DB.get() —
+// app chỉ tải COLS cố định). Khách đặt thì chưa trừ kho; nhân viên bấm
+// Xác nhận mới trừ kho theo lô hết hạn trước (FEFO) rồi giao hàng.
+let onlineOrdersCache = [];
+async function fetchOnlineOrders() {
+  if (!DB.isFirebase()) return [];
+  const snap = await firebase.firestore().collection("onlineOrders").orderBy("createdAt", "desc").limit(50).get();
+  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+function onlineStatusBadge(s) {
+  return s === "chờ xác nhận" ? `<span class="badge badge-amber">Chờ xác nhận</span>`
+    : s === "đã xác nhận" ? `<span class="badge badge-green">Đã xác nhận</span>`
+    : s === "đã hủy" ? `<span class="badge badge-red">Đã hủy</span>`
+    : `<span class="badge">${esc(s || "")}</span>`;
+}
+async function renderOnlineOrders() {
+  const listEl = $("#onlineList");
+  const emptyEl = $("#onlineEmpty");
+  if (!DB.isFirebase()) {
+    listEl.innerHTML = "";
+    emptyEl.hidden = false;
+    emptyEl.textContent = "Chế độ demo — không có đơn online (đơn online chỉ có trên Firebase).";
+    return;
+  }
+  listEl.innerHTML = '<p class="muted" style="padding:12px 0">Đang tải đơn online…</p>';
+  try {
+    onlineOrdersCache = await fetchOnlineOrders();
+  } catch (e) {
+    console.error("Tải đơn online thất bại:", e);
+    listEl.innerHTML = "";
+    emptyEl.hidden = false;
+    emptyEl.textContent = "Tải đơn online chưa được (" + (e && e.message ? e.message : "lỗi mạng") + "). Bấm Làm mới thử lại.";
+    return;
+  }
+  emptyEl.hidden = onlineOrdersCache.length > 0;
+  if (!onlineOrdersCache.length) { listEl.innerHTML = ""; refreshOnlineBadge(onlineOrdersCache); return; }
+  listEl.innerHTML = onlineOrdersCache.map((o) => {
+    const items = (o.items || []).map((it) => `<div>${esc(it.name)} — ${DB.roundQty(it.qty)} ${esc(it.unit)} × ${fmt(it.price)}đ = ${fmt(it.price * it.qty)}đ</div>`).join("");
+    const created = o.createdAt && o.createdAt.toDate ? o.createdAt.toDate().toLocaleString("vi-VN") : "";
+    return `<div class="card" style="margin-bottom:12px;padding:14px">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <div><b>${esc(o.code || "")}</b> ${onlineStatusBadge(o.status)} <span class="muted">· ${esc(created)}</span></div>
+        <div><b>${fmt(o.total || 0)}đ</b></div>
+      </div>
+      <div style="margin-top:6px">${esc(o.customerName || "")} · ${esc(o.customerPhone || "")}</div>
+      <div class="muted">${esc(o.customerAddress || "")}${o.note ? ` · Ghi chú: ${esc(o.note)}` : ""}</div>
+      <div class="muted">${o.deliveryMethod === "delivery" ? "🚚 Giao hàng tận nơi" : "🏪 Nhận tại cửa hàng"} · ${o.payment === "transfer" ? "🏦 Chuyển khoản" : "💵 COD"}${o.deliveryMethod === "delivery" ? " · Phí ship báo khi xác nhận" : ""}</div>
+      <div style="margin-top:8px">${items}</div>
+      ${o.status === "chờ xác nhận" ? `<div class="modal-actions" style="margin-top:10px">
+        <button class="btn btn-outline" type="button" data-online-cancel="${esc(o.id)}">Hủy đơn</button>
+        <button class="btn btn-primary" type="button" data-online-confirm="${esc(o.id)}">✓ Xác nhận &amp; trừ kho</button>
+      </div>` : ""}
+    </div>`;
+  }).join("");
+  listEl.querySelectorAll("[data-online-confirm]").forEach((b) => (b.onclick = () => confirmOnlineOrder(b.dataset.onlineConfirm)));
+  listEl.querySelectorAll("[data-online-cancel]").forEach((b) => (b.onclick = () => cancelOnlineOrder(b.dataset.onlineCancel)));
+  refreshOnlineBadge(onlineOrdersCache);
+}
+async function confirmOnlineOrder(id) {
+  const o = onlineOrdersCache.find((x) => x.id === id);
+  if (!o) return;
+  if (o.status !== "chờ xác nhận") { notify("Đơn này đã được xử lý rồi."); return; }
+  // Kiểm tra tồn kho trước khi trừ (tránh trừ âm khi hàng vừa bán hết ở quầy).
+  const db = DB.get();
+  const short = [];
+  for (const it of (o.items || [])) {
+    const p = db.products.find((x) => x.id === it.productId);
+    if (!p) { short.push(`${it.name} (không còn trong kho)`); continue; }
+    if ((Number(p.stock) || 0) < it.qty) short.push(`${it.name} (còn ${DB.roundQty(p.stock)} ${esc(p.unit)}, cần ${DB.roundQty(it.qty)})`);
+  }
+  if (short.length) {
+    notify("Không đủ hàng để xác nhận: " + short.join("; ") + ".");
+    return;
+  }
+  if (!await confirmBox("Xác nhận đơn online", `Xác nhận đơn ${o.code} (${fmt(o.total || 0)}đ) và trừ kho cho ${o.customerName}?`)) return;
+  // Trừ kho theo lô hết hạn trước (FEFO), rồi mới đổi trạng thái đơn.
+  for (const it of (o.items || [])) {
+    const p = db.products.find((x) => x.id === it.productId);
+    if (!p) continue;
+    DB.deductFromLots(p, it.qty);
+    await DB.put("products", p);
+  }
+  await firebase.firestore().collection("onlineOrders").doc(id).update({ status: "đã xác nhận", confirmedAt: firebase.firestore.FieldValue.serverTimestamp() });
+  DB.logActivity(`Xác nhận đơn online ${o.code}`, o.total || 0, "🌐");
+  notify(`Đã xác nhận đơn ${o.code} và trừ kho.`);
+  renderOnlineOrders();
+}
+async function cancelOnlineOrder(id) {
+  const o = onlineOrdersCache.find((x) => x.id === id);
+  if (!o) return;
+  if (o.status !== "chờ xác nhận") { notify("Đơn này đã được xử lý rồi."); return; }
+  if (!await confirmBox("Hủy đơn online", `Hủy đơn ${o.code} của ${o.customerName}? Đơn này sẽ không trừ kho.`)) return;
+  await firebase.firestore().collection("onlineOrders").doc(id).update({ status: "đã hủy" });
+  DB.logActivity(`Hủy đơn online ${o.code}`, 0, "🌐");
+  notify(`Đã hủy đơn ${o.code}.`);
+  renderOnlineOrders();
+}
+async function refreshOnlineBadge(cache) {
+  const badge = $("#onlineBadge");
+  if (!badge) return;
+  try {
+    const list = cache || await fetchOnlineOrders();
+    const n = list.filter((o) => o.status === "chờ xác nhận").length;
+    badge.hidden = n <= 0;
+    badge.textContent = String(n);
+  } catch (e) { badge.hidden = true; }
+}
+$("#onlineRefreshBtn").addEventListener("click", () => renderOnlineOrders());
 function openOrderDetail(o) {
   const db = DB.get();
   const s = orderStats(o);
