@@ -1,4 +1,7 @@
 // Farm Plus Shop — trang bán hàng cho khách (bản thử v1, CHỈ chạy trên dev).
+// Giao diện mới (v91-dev): logo Farm Plus, slogan lớn, tìm kiếm + sắp xếp
+// giá, hàng theo từng nhóm (mỗi nhóm 8 món mới nhất còn hàng), nút Zalo nổi,
+// đánh giá khách hàng, footer "Farm Plus có mặt từ năm 2018".
 // Đọc kho komati-dev qua Firebase (rules dev cho đọc công khai products +
 // categories; khách chỉ được TẠO đơn trong onlineOrders, không đọc/sửa/xóa).
 // Đơn khách đặt KHÔNG trừ kho — nhân viên xác nhận trong app dev mới trừ kho.
@@ -19,6 +22,15 @@
   const fmtQty = (q) => roundQty(q).toLocaleString("vi-VN", { maximumFractionDigits: 3 });
   // Bước số lượng: hàng cân (Kg) cho lẻ 0.1; hàng đếm (Hộp, Cái, Lon...) chỉ số nguyên.
   const qtyStep = (unit) => (String(unit || "").trim().toLowerCase() === "kg" ? 0.1 : 1);
+  // "Mới nhất": hàng chưa lưu ngày tạo, dùng mã hàng giảm dần làm mốc
+  // (mã sau thường là hàng nhập sau — đúng với cả mã tự sinh lẫn mã kiểm kê).
+  const sortProducts = (list, mode) => {
+    const arr = [...list];
+    if (mode === "price-desc") arr.sort((a, b) => (b.price || 0) - (a.price || 0));
+    else if (mode === "price-asc") arr.sort((a, b) => (a.price || 0) - (b.price || 0));
+    else arr.sort((a, b) => String(b.code || "").localeCompare(String(a.code || "")));
+    return arr;
+  };
   let toastTimer = null;
   function toast(msg) {
     const t = $("#shopToast");
@@ -32,8 +44,11 @@
   let products = []; // chỉ món còn hàng, không phải combo (v1)
   let activeCat = "";
   let query = "";
+  let sortMode = "new";
   let detailId = null;
   let detailQty = 1;
+  const expandedGroups = new Set(); // nhóm đã bấm "Xem thêm"
+  const GROUP_LIMIT = 8; // mỗi nhóm hiển thị tối đa 8 món mới nhất còn hàng
   const CART_KEY = "farmplus_shop_cart_v1";
   let cart = []; // [{productId, qty}]
   try { cart = JSON.parse(localStorage.getItem(CART_KEY) || "[]"); if (!Array.isArray(cart)) cart = []; } catch (e) { cart = []; }
@@ -73,8 +88,8 @@
       cart = cart.filter((l) => prodById(l.productId));
       saveCart();
       renderCats();
-      renderGrid();
-      renderFab();
+      renderGroups();
+      renderCartBtn();
       $("#shopStatus").hidden = true;
     } catch (e) {
       console.error("Tải hàng hóa thất bại:", e);
@@ -82,52 +97,104 @@
     }
   }
 
-  // ---------- Vẽ danh mục + lưới hàng ----------
+  // ---------- Vẽ danh mục + nhóm hàng ----------
   function renderCats() {
     const el = $("#shopCats");
     el.innerHTML = `<button class="chip${activeCat === "" ? " active" : ""}" data-cat="" type="button">Tất cả</button>` +
       categories.map((c) => `<button class="chip${activeCat === c.id ? " active" : ""}" data-cat="${esc(c.id)}" type="button">${esc(c.name)}</button>`).join("");
-    el.querySelectorAll(".chip").forEach((b) => (b.onclick = () => { activeCat = b.dataset.cat; renderCats(); renderGrid(); }));
+    el.querySelectorAll(".chip").forEach((b) => (b.onclick = () => { activeCat = b.dataset.cat; renderCats(); renderGroups(); }));
   }
   function visibleProducts() {
     return products.filter((p) =>
       (!activeCat || p.categoryId === activeCat) &&
       matchKeywords([p.name, p.code, catName(p.categoryId)], query));
   }
-  function thumbHTML(p, big) {
-    return p.image
-      ? `<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy">`
-      : (big ? `<div class="detail-img-ph">🖼️</div>` : `🖼️`);
+  function cardHTML(p) {
+    return `<div class="card" data-id="${esc(p.id)}">
+      <div class="thumb">${p.image ? `<img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy">` : "🖼️"}</div>
+      <div class="body">
+        <div class="name">${esc(p.name)}</div>
+        <div class="price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
+        <div class="meta">Còn ${fmtQty(p.stock)} ${esc(p.unit)}</div>
+        <button class="add" type="button" data-add="${esc(p.id)}">+ Thêm vào giỏ</button>
+      </div>
+    </div>`;
   }
-  function renderGrid() {
-    const list = visibleProducts();
-    const grid = $("#shopGrid");
-    const st = $("#shopStatus");
-    $("#shopCount").textContent = list.length ? `${list.length} món đang bán · Chỉ hiện món còn hàng` : "";
-    if (!list.length) {
-      grid.innerHTML = "";
-      st.hidden = false;
-      st.innerHTML = '<div class="big">🔍</div>Không tìm thấy món nào khớp. Thử từ khác hoặc chọn nhóm hàng khác.';
-      return;
-    }
-    st.hidden = true;
-    grid.innerHTML = list.map((p) => `
-      <div class="card" data-id="${esc(p.id)}">
-        <div class="thumb">${thumbHTML(p)}</div>
-        <div class="body">
-          <div class="name">${esc(p.name)}</div>
-          <div class="price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
-          <div class="meta">Còn ${fmtQty(p.stock)} ${esc(p.unit)}</div>
-          <button class="add" type="button" data-add="${esc(p.id)}">+ Thêm vào giỏ</button>
-        </div>
-      </div>`).join("");
-    grid.querySelectorAll(".card").forEach((c) => (c.onclick = (e) => {
+  function bindCards(root) {
+    root.querySelectorAll(".card").forEach((c) => (c.onclick = (e) => {
       if (e.target.closest("[data-add]")) return; // nút Thêm xử lý riêng
       openDetail(c.dataset.id);
     }));
-    grid.querySelectorAll("[data-add]").forEach((b) => (b.onclick = (e) => {
+    root.querySelectorAll("[data-add]").forEach((b) => (b.onclick = (e) => {
       e.stopPropagation();
       addToCart(b.dataset.add, qtyStep(prodById(b.dataset.add).unit));
+    }));
+  }
+  function renderGroups() {
+    const wrap = $("#shopGroups");
+    const st = $("#shopStatus");
+    const list = visibleProducts();
+    if (!products.length) {
+      wrap.innerHTML = "";
+      st.hidden = false;
+      st.innerHTML = '<div class="big">🛒</div>Cửa hàng hiện chưa có món nào còn hàng.';
+      return;
+    }
+    // Đang tìm kiếm: gom tất cả kết quả vào 1 mục (không chia nhóm nữa).
+    if (query.trim()) {
+      st.hidden = true;
+      if (!list.length) {
+        wrap.innerHTML = "";
+        st.hidden = false;
+        st.innerHTML = '<div class="big">🔍</div>Không tìm thấy món nào khớp. Thử từ khác hoặc chọn nhóm hàng khác.';
+        return;
+      }
+      const sorted = sortProducts(list, sortMode);
+      wrap.innerHTML = `<section class="group-sec">
+        <div class="group-head"><h2>Kết quả tìm kiếm</h2><span class="gcount">${sorted.length} món</span></div>
+        <div class="shop-grid">${sorted.map(cardHTML).join("")}</div>
+      </section>`;
+      bindCards(wrap);
+      return;
+    }
+    st.hidden = true;
+    // Mặc định: từng nhóm 1 mục, mỗi nhóm tối đa 8 món mới nhất còn hàng.
+    const cats = categories.filter((c) => !activeCat || c.id === activeCat);
+    let html = "";
+    let shown = 0;
+    for (const c of cats) {
+      const items = sortProducts(products.filter((p) => p.categoryId === c.id), sortMode);
+      if (!items.length) continue;
+      const expanded = expandedGroups.has(c.id);
+      const page = expanded ? items : items.slice(0, GROUP_LIMIT);
+      shown += page.length;
+      html += `<section class="group-sec" data-group="${esc(c.id)}">
+        <div class="group-head"><h2>${esc(c.name)}</h2><span class="gcount">${items.length} món còn hàng</span></div>
+        <div class="shop-grid">${page.map(cardHTML).join("")}</div>
+        ${items.length > GROUP_LIMIT && !expanded ? `<div class="more-wrap"><button class="more-btn" type="button" data-more="${esc(c.id)}">Xem thêm ${items.length - GROUP_LIMIT} món ↓</button></div>` : ""}
+      </section>`;
+    }
+    // Nhóm hàng chưa phân loại (không có categoryId) vẫn hiện nếu có.
+    const ungrouped = sortProducts(products.filter((p) => !p.categoryId), sortMode);
+    if (ungrouped.length && !activeCat) {
+      const page = ungrouped.slice(0, GROUP_LIMIT);
+      shown += page.length;
+      html += `<section class="group-sec">
+        <div class="group-head"><h2>Hàng khác</h2><span class="gcount">${ungrouped.length} món còn hàng</span></div>
+        <div class="shop-grid">${page.map(cardHTML).join("")}</div>
+      </section>`;
+    }
+    if (!shown) {
+      wrap.innerHTML = "";
+      st.hidden = false;
+      st.innerHTML = '<div class="big">🛒</div>Nhóm này hiện chưa có món nào còn hàng.';
+      return;
+    }
+    wrap.innerHTML = html;
+    bindCards(wrap);
+    wrap.querySelectorAll("[data-more]").forEach((b) => (b.onclick = () => {
+      expandedGroups.add(b.dataset.more);
+      renderGroups();
     }));
   }
 
@@ -170,7 +237,7 @@
     const line = cart.find((x) => x.productId === id);
     if (line) line.qty = next; else cart.push({ productId: id, qty: next });
     saveCart();
-    renderFab();
+    renderCartBtn();
     if (cur + qty > max) toast(`Chỉ còn ${fmtQty(max)} ${esc(p.unit)} ${p.name} — đã thêm hết số còn lại vào giỏ.`);
     else toast(`Đã thêm ${fmtQty(next - cur)} ${esc(p.unit)} ${p.name} vào giỏ.`);
   }
@@ -185,14 +252,13 @@
     if (q <= 0) cart = cart.filter((x) => x.productId !== id);
     else line.qty = q;
     saveCart();
-    renderFab();
+    renderCartBtn();
     renderCartLines();
   }
-  function renderFab() {
+  function renderCartBtn() {
     const n = cartCount();
-    $("#cartCount").textContent = fmtQty(n);
-    $("#cartTotal").textContent = fmtMoney(cartTotal()) + "đ";
-    $("#cartFab").disabled = n <= 0;
+    $("#cartBadge").textContent = fmtQty(n);
+    $("#cartBtn").disabled = n <= 0;
   }
   function renderCartLines() {
     const el = $("#cartLines");
@@ -258,12 +324,11 @@
     if (!name) { err.textContent = "Nhập tên của bạn."; $("#coName").focus(); return; }
     if (!/^0\d{8,10}$/.test(phone)) { err.textContent = "Số điện thoại chưa đúng (bắt đầu bằng 0, 9–11 số)."; $("#coPhone").focus(); return; }
     if (delivery === "delivery" && !address) { err.textContent = "Giao hàng thì nhập địa chỉ nhận hàng."; $("#coAddress").focus(); return; }
-    if (delivery === "pickup" && !address) { /* nhận tại cửa hàng: địa chỉ không bắt buộc */ }
     // Kiểm tra lại tồn kho lúc đặt (tránh khách đặt món vừa hết hàng).
     const items = [];
     for (const l of cart) {
       const p = prodById(l.productId);
-      if (!p) { err.textContent = "Có món trong giỏ đã hết hàng, giỏ đã tự cập nhật lại."; renderCartLines(); renderFab(); return; }
+      if (!p) { err.textContent = "Có món trong giỏ đã hết hàng, giỏ đã tự cập nhật lại."; renderCartLines(); renderCartBtn(); return; }
       if (l.qty > (Number(p.stock) || 0)) {
         err.textContent = `Món ${p.name} chỉ còn ${fmtQty(p.stock)} ${esc(p.unit)} — giảm số lượng rồi đặt lại.`;
         return;
@@ -293,7 +358,7 @@
       });
       cart = [];
       saveCart();
-      renderFab();
+      renderCartBtn();
       renderCartLines();
       closeModal("cartModal");
       $("#successCode").textContent = code;
@@ -309,8 +374,9 @@
   }
 
   // ---------- Khởi động ----------
-  $("#shopSearch").addEventListener("input", (e) => { query = e.target.value; renderGrid(); });
-  $("#cartFab").onclick = openCart;
+  $("#shopSearch").addEventListener("input", (e) => { query = e.target.value; renderGroups(); });
+  $("#shopSort").addEventListener("change", (e) => { sortMode = e.target.value; renderGroups(); });
+  $("#cartBtn").onclick = openCart;
   $("#coSubmit").onclick = submitOrder;
   if (initFirebase()) loadShop();
 })();
