@@ -325,7 +325,7 @@ body.modal-open { overflow: hidden; }
 .pos-cust-results button.add-new { color: var(--blue); font-weight: 700; }
 .pos-cust-picked { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; font-size: 14px; }
 .pos-cust-picked .debt { color: var(--red); font-weight: 700; margin-left: 6px; }
-.pay-boxes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.pay-boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
 .pay-box { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; font-size: 13.5px; font-weight: 700; color: #334155; }
 .pay-box.selected { border-color: var(--blue); background: #eff6ff; color: var(--blue); }
 .pos-summary .mini-input { width: 140px; min-width: 0; text-align: right; }
