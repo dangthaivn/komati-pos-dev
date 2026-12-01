@@ -151,7 +151,7 @@
       }
       const sorted = sortProducts(list, sortMode);
       wrap.innerHTML = `<section class="group-sec">
-        <div class="group-head"><h2>Kết quả tìm kiếm</h2><span class="gcount">${sorted.length} món</span></div>
+        <div class="group-head"><p class="eyebrow">Tìm kiếm</p><h2>Kết quả tìm kiếm</h2><div class="gcount">${sorted.length} món</div></div>
         <div class="shop-grid">${sorted.map(cardHTML).join("")}</div>
       </section>`;
       bindCards(wrap);
@@ -169,7 +169,7 @@
       const page = expanded ? items : items.slice(0, GROUP_LIMIT);
       shown += page.length;
       html += `<section class="group-sec" data-group="${esc(c.id)}">
-        <div class="group-head"><h2>${esc(c.name)}</h2><span class="gcount">${items.length} món còn hàng</span></div>
+        <div class="group-head"><p class="eyebrow">Farm Plus</p><h2>${esc(c.name)}</h2><div class="gcount">${items.length} món còn hàng</div></div>
         <div class="shop-grid">${page.map(cardHTML).join("")}</div>
         ${items.length > GROUP_LIMIT && !expanded ? `<div class="more-wrap"><button class="more-btn" type="button" data-more="${esc(c.id)}">Xem thêm ${items.length - GROUP_LIMIT} món ↓</button></div>` : ""}
       </section>`;
@@ -180,7 +180,7 @@
       const page = ungrouped.slice(0, GROUP_LIMIT);
       shown += page.length;
       html += `<section class="group-sec">
-        <div class="group-head"><h2>Hàng khác</h2><span class="gcount">${ungrouped.length} món còn hàng</span></div>
+        <div class="group-head"><p class="eyebrow">Farm Plus</p><h2>Hàng khác</h2><div class="gcount">${ungrouped.length} món còn hàng</div></div>
         <div class="shop-grid">${page.map(cardHTML).join("")}</div>
       </section>`;
     }
