@@ -27,6 +27,17 @@ img { display: block; max-width: 100%; }
 .brand-logo { width: 52px; height: 52px; flex: none; border-radius: 14px; object-fit: cover; background: #fff; }
 .brand-name { font-size: 21px; font-weight: 800; color: var(--green-deep); line-height: 1.1; letter-spacing: .2px; }
 .brand-tag { font-size: 12px; color: var(--muted); line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Máy tính: logo to hơn để tên cửa + 2 dòng giới thiệu dễ thấy. */
+@media (min-width: 720px) {
+  .brand-logo { width: 64px; height: 64px; }
+  .brand-name { font-size: 25px; }
+  .brand-tag { font-size: 13.5px; }
+}
+/* Điện thoại: giỏ hàng thu gọn thành 1 icon (ẩn chữ "Giỏ hàng") để không che logo. */
+@media (max-width: 719px) {
+  .cart-btn .cart-label { display: none; }
+  .cart-btn { padding: 10px 12px; gap: 6px; }
+}
 .cart-btn { margin-left: auto; flex: none; position: relative; display: flex; align-items: center; gap: 8px; padding: 11px 17px; border: none; border-radius: 999px; background: var(--green-deep); color: #fff; font-weight: 700; font-size: 14.5px; cursor: pointer; box-shadow: 0 4px 14px rgba(23,61,27,.28); transition: background .15s ease; }
 .cart-btn:hover { background: var(--green); }
 .cart-btn:active { background: var(--green-dark); }
@@ -35,12 +46,12 @@ img { display: block; max-width: 100%; }
 
 /* ===== Hero / slogan ===== */
 .hero { background: linear-gradient(180deg, #f2f7f0 0%, #faf9f6 100%); padding: 52px 18px 44px; text-align: center; }
-.hero .eyebrow { font-size: 12.5px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: var(--green); margin: 0 0 16px; }
-.hero h1 { margin: 0; font-size: clamp(32px, 8vw, 56px); font-weight: 900; line-height: 1.12; color: var(--green-deep); letter-spacing: -.5px; }
+.hero h1 { margin: 0; font-size: clamp(20px, 6vw, 56px); font-weight: 900; line-height: 1.12; color: var(--green-deep); letter-spacing: -.5px; }
 .hero h1 .tone { color: var(--green-bright); }
 
 /* ===== Tìm kiếm + sắp xếp + nhóm hàng ===== */
-.shop-tools { background: #fff; border-bottom: 1px solid var(--line); padding: 14px 16px 12px; position: sticky; top: 73px; z-index: 20; }
+.shop-tools { background: #fff; border-bottom: 1px solid var(--line); padding: 14px 16px 12px; position: sticky; top: 76px; z-index: 20; }
+@media (min-width: 720px) { .shop-tools { top: 84px; } }
 .tools-inner { max-width: 1080px; margin: 0 auto; }
 .search-row { display: flex; gap: 10px; }
 .search-wrap { flex: 1; position: relative; }
@@ -169,12 +180,11 @@ img { display: block; max-width: 100%; }
         <div class="brand-tag">Giỏ quà biếu tặng</div>
       </div>
     </div>
-    <button id="cartBtn" class="cart-btn" type="button" disabled>🛒 Giỏ hàng <span class="cart-badge" id="cartBadge">0</span></button>
+    <button id="cartBtn" class="cart-btn" type="button" disabled>🛒 <span class="cart-label">Giỏ hàng</span> <span class="cart-badge" id="cartBadge">0</span></button>
   </div>
 </header>
 
 <section class="hero">
-  <p class="eyebrow">Farm Plus · Trái cây &amp; Giỏ quà</p>
   <h1>CHU ĐÁO TỪNG QUẢ,<br><span class="tone">CHẤT LƯỢNG TỪNG ĐƠN.</span></h1>
 </section>
 

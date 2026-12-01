@@ -297,7 +297,12 @@
 
   // ---------- Đặt đơn ----------
   function closeModal(id) { $("#" + id).hidden = true; }
-  document.querySelectorAll("[data-close]").forEach((b) => (b.onclick = () => closeModal(b.dataset.close)));
+  // Đóng modal: dùng ủy quyền (delegation) vì nút ✕ của chi tiết món được
+  // tạo động trong openDetail — gắn trực tiếp lúc tải trang sẽ không bắt được nó.
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-close]");
+    if (b) closeModal(b.dataset.close);
+  });
   document.querySelectorAll(".shop-modal").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) m.hidden = true; }));
   // Chọn phương thức nhận hàng / thanh toán (kiểu pill).
   document.querySelectorAll(".radio-pill").forEach((pill) => (pill.onclick = () => {
