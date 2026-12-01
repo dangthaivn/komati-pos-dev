@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v95-dev";
+const APP_VERSION = "v96-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -202,7 +202,7 @@ async function initPushNotifications() {
 }
 $("#logoutBtn").addEventListener("click", () => { Auth.logout(); location.reload(); });
 function applyPermissions() {
-  const map = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
+  const map = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
   $$(".nav-tab, .bn-tab").forEach((b) => {
     const v = b.dataset.view;
     if (v === "more") return;
@@ -213,13 +213,13 @@ function applyPermissions() {
 /* ---------- Điều hướng ---------- */
 function showView(name) {
   if (name === "more") { openMoreMenu(); return; }
-  const permMap = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
+  const permMap = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
   if (permMap[name] && !Auth.can(permMap[name])) { notify("Tài khoản này không có quyền xem mục này."); return; }
   currentView = name;
   $$(".view").forEach((v) => (v.hidden = v.id !== "view-" + name));
   $$(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   $$(".bn-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
-  ({ dashboard: renderDashboard, products: renderProducts, orders: renderOrders, onlineOrders: renderOnlineOrders, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
+  ({ dashboard: renderDashboard, products: renderProducts, orders: renderOrders, onlineOrders: renderOnlineOrders, shopSettings: renderShopSettings, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
   // Vào tab Bán hàng trên điện thoại: chỉ hiện phần tìm kiếm hàng hóa.
   if (name === "pos" && typeof setPosMobileView === "function") setPosMobileView("pick");
   window.scrollTo({ top: 0 });
@@ -228,7 +228,7 @@ $("#topnav").addEventListener("click", (e) => { const b = e.target.closest(".nav
 $("#bottomnav").addEventListener("click", (e) => { const b = e.target.closest(".bn-tab"); if (b) showView(b.dataset.view); });
 $("#posBtn").addEventListener("click", () => showView("pos"));
 function openMoreMenu() {
-  const items = [["employees", "👥 Nhân viên"], ["cashbook", "💰 Sổ quỹ"], ["print", "🖨️ In ấn"], ["onlineOrders", "🌐 Đơn online", "orders"]];
+  const items = [["employees", "👥 Nhân viên"], ["cashbook", "💰 Sổ quỹ"], ["print", "🖨️ In ấn"], ["onlineOrders", "🌐 Đơn online", "orders"], ["shopSettings", "🌐 Web bán online", "shopSettings"]];
   const card = openModal(`<h3>Mục khác</h3><div style="display:grid;gap:8px;margin-top:12px">
     ${items.filter(([v, , perm]) => Auth.can(perm || v)).map(([v, l]) => `<button class="btn btn-outline" data-go="${v}" type="button" style="text-align:left">${l}</button>`).join("")}
     <button class="btn btn-outline" id="moreLogout" type="button" style="text-align:left"><img src="data:image/png;base64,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" class="logout-icon logout-icon-dark" alt=""> Đăng xuất</button>
@@ -1845,6 +1845,37 @@ async function refreshOnlineBadge(cache) {
     badge.hidden = n <= 0;
     badge.textContent = String(n);
   } catch (e) { badge.hidden = true; }
+
+// Tab "Web bán online": bật/tắt từng loại hàng hiển thị trên trang bán hàng.
+// Lưu vào field shopVisible của từng category (thiếu field = đang hiển thị).
+// Trang shop đọc field này và ẩn cả nhóm lẫn các món trong nhóm bị tắt.
+async function renderShopSettings() {
+  const el = $("#shopCatList");
+  if (!el) return;
+  const db = DB.get();
+  const count = (id) => db.products.filter((p) => p.categoryId === id).length;
+  const inStock = (id) => db.products.filter((p) => p.categoryId === id && (Number(p.stock) || 0) > 0).length;
+  el.innerHTML = db.categories.map((c) => {
+    const visible = c.shopVisible !== false;
+    return `<div class="shop-cat-row">
+      <span class="shop-cat-name">${esc(c.name)} <span class="muted">(${count(c.id)} mặt hàng · ${inStock(c.id)} còn hàng)</span></span>
+      <span class="shop-cat-state ${visible ? "on" : "off"}">${visible ? "Đang hiển thị" : "Đang ẩn"}</span>
+      <label class="switch" title="${visible ? "Đang hiển thị trên web — bấm để ẩn" : "Đang ẩn khỏi web — bấm để hiển thị"}">
+        <input type="checkbox" data-shop-cat="${c.id}" ${visible ? "checked" : ""}>
+        <span class="slider"></span>
+      </label>
+    </div>`;
+  }).join("") || '<p class="muted">Chưa có loại hàng nào.</p>';
+  el.querySelectorAll("[data-shop-cat]").forEach((cb) => (cb.onchange = async () => {
+    const cat = db.categories.find((x) => x.id === cb.dataset.shopCat);
+    if (!cat) return;
+    cat.shopVisible = cb.checked;
+    await DB.put("categories", cat);
+    DB.logActivity(`${cb.checked ? "Hiện" : "Ẩn"} loại hàng “${cat.name}” trên web bán online`, 0, "🌐");
+    notify(cb.checked ? `Đã hiển thị “${cat.name}” trên web.` : `Đã ẩn “${cat.name}” khỏi web.`);
+    renderShopSettings();
+  }));
+}
 }
 $("#onlineRefreshBtn").addEventListener("click", () => renderOnlineOrders());
 function openOrderDetail(o) {

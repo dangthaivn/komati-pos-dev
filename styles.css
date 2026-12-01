@@ -516,3 +516,16 @@ select.mini-input { width: auto; }
   .si-result { flex-direction: column; gap: 2px; }
   .modal-card .si-lotrow .si-lot-label { flex: 1 1 100%; max-width: none; }
 }
+
+/* ===== Tab "Web bán online": hàng loại hàng + công tắc hiển thị/ẩn ===== */
+.shop-cat-row { display: flex; align-items: center; gap: 12px; padding: 13px 4px; border-bottom: 1px solid var(--line); }
+.shop-cat-name { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; }
+.shop-cat-state { font-size: 13px; font-weight: 700; white-space: nowrap; }
+.shop-cat-state.on { color: var(--green-dark); }
+.shop-cat-state.off { color: var(--muted); }
+.switch { position: relative; display: inline-block; width: 52px; height: 30px; flex: none; cursor: pointer; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch .slider { position: absolute; inset: 0; background: #cbd5cb; border-radius: 999px; transition: background .2s ease; }
+.switch .slider::before { content: ""; position: absolute; width: 24px; height: 24px; left: 3px; top: 3px; background: #fff; border-radius: 50%; box-shadow: 0 1px 4px rgba(0,0,0,.25); transition: transform .2s ease; }
+.switch input:checked + .slider { background: var(--green); }
+.switch input:checked + .slider::before { transform: translateX(22px); }

@@ -81,9 +81,13 @@
         db.collection("products").get(),
       ]);
       categories = catSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      // Loại hàng bị tắt trong tab "Web bán online" của app (shopVisible === false)
+      // thì ẩn cả nhóm lẫn các món trong nhóm khỏi trang bán.
+      const hiddenCats = new Set(categories.filter((c) => c.shopVisible === false).map((c) => c.id));
+      categories = categories.filter((c) => !hiddenCats.has(c.id));
       products = prodSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((p) => !p.isBundle && (Number(p.stock) || 0) > 0);
+        .filter((p) => !p.isBundle && (Number(p.stock) || 0) > 0 && !hiddenCats.has(p.categoryId));
       // Giỏ có thể chứa món đã hết hàng (bán hết sau khi khách bỏ giỏ): bỏ khỏi giỏ.
       cart = cart.filter((l) => prodById(l.productId));
       saveCart();
