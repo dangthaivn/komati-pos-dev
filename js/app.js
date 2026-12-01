@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v96-dev";
+const APP_VERSION = "v97-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -228,7 +228,7 @@ $("#topnav").addEventListener("click", (e) => { const b = e.target.closest(".nav
 $("#bottomnav").addEventListener("click", (e) => { const b = e.target.closest(".bn-tab"); if (b) showView(b.dataset.view); });
 $("#posBtn").addEventListener("click", () => showView("pos"));
 function openMoreMenu() {
-  const items = [["employees", "👥 Nhân viên"], ["cashbook", "💰 Sổ quỹ"], ["print", "🖨️ In ấn"], ["onlineOrders", "🌐 Đơn online", "orders"], ["shopSettings", "🌐 Web bán online", "shopSettings"]];
+  const items = [["employees", "👥 Nhân viên"], ["cashbook", "💰 Sổ quỹ"], ["print", "🖨️ In ấn"], ["onlineOrders", "🌐 Đơn online", "orders"], ["shopSettings", "Web bán hàng", "shopSettings"]];
   const card = openModal(`<h3>Mục khác</h3><div style="display:grid;gap:8px;margin-top:12px">
     ${items.filter(([v, , perm]) => Auth.can(perm || v)).map(([v, l]) => `<button class="btn btn-outline" data-go="${v}" type="button" style="text-align:left">${l}</button>`).join("")}
     <button class="btn btn-outline" id="moreLogout" type="button" style="text-align:left"><img src="data:image/png;base64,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" class="logout-icon logout-icon-dark" alt=""> Đăng xuất</button>
@@ -1846,24 +1846,177 @@ async function refreshOnlineBadge(cache) {
     badge.textContent = String(n);
   } catch (e) { badge.hidden = true; }
 
-// Tab "Web bán online": bật/tắt từng loại hàng hiển thị trên trang bán hàng.
-// Lưu vào field shopVisible của từng category (thiếu field = đang hiển thị).
-// Trang shop đọc field này và ẩn cả nhóm lẫn các món trong nhóm bị tắt.
+// ---------- Tab "Web bán hàng": chỉnh sửa giao diện trang bán hàng ----------
+// Cài đặt giao diện lưu ở Firestore collection "shopSettings", doc "main":
+// heroImage, slogan1, slogan2, logoImage, storeName, tagline1, tagline2.
+// Thiếu field nào thì trang shop giữ mặc định trong HTML của nó.
+// Thứ tự hiển thị: category.shopOrder, product.shopOrder (số, tăng dần).
+const SHOP_SETTINGS_DEFAULTS = {
+  slogan1: "CHU ĐÁO TỪNG QUẢ,",
+  slogan2: "CHẤT LƯỢNG TỪNG ĐƠN.",
+  storeName: "Farm Plus",
+  tagline1: "Trái cây - thực phẩm nhập khẩu",
+  tagline2: "Giỏ quà biếu tặng",
+};
+async function getShopSettings() {
+  try {
+    const doc = await firebase.firestore().collection("shopSettings").doc("main").get();
+    return doc.exists ? doc.data() : {};
+  } catch (e) { console.warn("Không tải được cài đặt web:", e); return {}; }
+}
+async function saveShopSettings(patch, msg) {
+  await firebase.firestore().collection("shopSettings").doc("main").set(patch, { merge: true });
+  if (msg) notify(msg);
+  reloadShopPreview();
+}
+function reloadShopPreview() {
+  const f = $("#shopPreview");
+  if (f) f.src = f.src; // tải lại khung xem trước cho thấy thay đổi
+}
+// Nén ảnh cho web: ảnh bìa tối đa 1600px, logo tối đa 512px, JPEG nền trắng.
+function resizeShopImage(file, maxDim, quality) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        URL.revokeObjectURL(url);
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const cv = document.createElement("canvas");
+        cv.width = w; cv.height = h;
+        const ctx = cv.getContext("2d");
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(cv.toDataURL("image/jpeg", quality));
+      } catch (e) { reject(e); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Không đọc được ảnh.")); };
+    img.src = url;
+  });
+}
+// Thứ tự hiển thị: shopOrder (số) tăng dần; chưa có thì giữ thứ tự hiện tại.
+function shopOrderOf(item, fallbackIdx) {
+  return (typeof item.shopOrder === "number" ? item.shopOrder : 1e9 + fallbackIdx);
+}
+function sortByShopOrder(list, tiebreak) {
+  return list.map((x, i) => [x, i]).sort((a, b) => {
+    const d = shopOrderOf(a[0], a[1]) - shopOrderOf(b[0], b[1]);
+    return d !== 0 ? d : tiebreak(a[0], b[0]);
+  }).map(([x]) => x);
+}
+// Đổi vị trí: viết lại shopOrder = 0,1,2,... cho cả danh sách theo thứ tự mới.
+async function reorderShopItems(coll, ordered) {
+  await Promise.all(ordered.map((item, i) => {
+    item.shopOrder = i;
+    return DB.put(coll, item);
+  }));
+}
+function shopStockOk(p) {
+  return !p.isBundle && DB.roundQty(p.stock) >= 1; // chỉ món còn từ 1 đơn vị trở lên mới lên web
+}
+
 async function renderShopSettings() {
+  const db = DB.get();
+  const settings = await getShopSettings();
+  // --- Điền form giao diện (không đè lên ô đang gõ) ---
+  const heroThumb = $("#shopHeroThumb");
+  if (heroThumb) {
+    if (settings.heroImage) { heroThumb.src = settings.heroImage; heroThumb.style.display = ""; }
+    else heroThumb.style.display = "none";
+  }
+  const logoThumb = $("#shopLogoThumb");
+  if (logoThumb) {
+    if (settings.logoImage) { logoThumb.src = settings.logoImage; logoThumb.style.display = ""; }
+    else logoThumb.style.display = "none";
+  }
+  const setVal = (id, v) => {
+    const el = $(id);
+    if (el && document.activeElement !== el) el.value = v;
+  };
+  setVal("#shopSlogan1", settings.slogan1 ?? SHOP_SETTINGS_DEFAULTS.slogan1);
+  setVal("#shopSlogan2", settings.slogan2 ?? SHOP_SETTINGS_DEFAULTS.slogan2);
+  setVal("#shopStoreName", settings.storeName ?? SHOP_SETTINGS_DEFAULTS.storeName);
+  setVal("#shopTagline1", settings.tagline1 ?? SHOP_SETTINGS_DEFAULTS.tagline1);
+  setVal("#shopTagline2", settings.tagline2 ?? SHOP_SETTINGS_DEFAULTS.tagline2);
+
+  // --- Đổi ảnh bìa / logo ---
+  const heroFile = $("#shopHeroFile");
+  if (heroFile) heroFile.onchange = async () => {
+    const f = heroFile.files && heroFile.files[0];
+    if (!f) return;
+    try {
+      const dataUrl = await resizeShopImage(f, 1600, 0.82);
+      if (dataUrl.length > 900000) { notify("Ảnh bìa vẫn quá lớn, chọn ảnh nhẹ hơn."); return; }
+      await saveShopSettings({ heroImage: dataUrl }, "Đã đổi ảnh bìa.");
+      renderShopSettings();
+    } catch (e) { console.error(e); notify("Đổi ảnh bìa chưa xong, thử ảnh khác."); }
+    heroFile.value = "";
+  };
+  const logoFile = $("#shopLogoFile");
+  if (logoFile) logoFile.onchange = async () => {
+    const f = logoFile.files && logoFile.files[0];
+    if (!f) return;
+    try {
+      const dataUrl = await resizeShopImage(f, 512, 0.85);
+      await saveShopSettings({ logoImage: dataUrl }, "Đã đổi logo.");
+      renderShopSettings();
+    } catch (e) { console.error(e); notify("Đổi logo chưa xong, thử ảnh khác."); }
+    logoFile.value = "";
+  };
+  const heroReset = $("#shopHeroResetBtn");
+  if (heroReset) heroReset.onclick = async () => {
+    await firebase.firestore().collection("shopSettings").doc("main").update({ heroImage: firebase.firestore.FieldValue.delete() });
+    notify("Đã về ảnh bìa mặc định.");
+    reloadShopPreview(); renderShopSettings();
+  };
+  const logoReset = $("#shopLogoResetBtn");
+  if (logoReset) logoReset.onclick = async () => {
+    await firebase.firestore().collection("shopSettings").doc("main").update({ logoImage: firebase.firestore.FieldValue.delete() });
+    notify("Đã về logo mặc định.");
+    reloadShopPreview(); renderShopSettings();
+  };
+  const sloganSave = $("#shopSloganSaveBtn");
+  if (sloganSave) sloganSave.onclick = async () => {
+    await saveShopSettings({ slogan1: $("#shopSlogan1").value.trim(), slogan2: $("#shopSlogan2").value.trim() }, "Đã lưu slogan.");
+    renderShopSettings();
+  };
+  const brandSave = $("#shopBrandSaveBtn");
+  if (brandSave) brandSave.onclick = async () => {
+    await saveShopSettings({
+      storeName: $("#shopStoreName").value.trim() || SHOP_SETTINGS_DEFAULTS.storeName,
+      tagline1: $("#shopTagline1").value.trim(),
+      tagline2: $("#shopTagline2").value.trim(),
+    }, "Đã lưu tên & giới thiệu.");
+    renderShopSettings();
+  };
+  const previewReload = $("#shopPreviewReloadBtn");
+  if (previewReload) previewReload.onclick = () => { reloadShopPreview(); notify("Đã tải lại xem trước."); };
+
+  renderShopCatList(db);
+  renderShopProdList(db);
+}
+
+function renderShopCatList(db) {
   const el = $("#shopCatList");
   if (!el) return;
-  const db = DB.get();
+  const cats = sortByShopOrder(db.categories, (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "vi"));
   const count = (id) => db.products.filter((p) => p.categoryId === id).length;
-  const inStock = (id) => db.products.filter((p) => p.categoryId === id && (Number(p.stock) || 0) > 0).length;
-  el.innerHTML = db.categories.map((c) => {
+  const inStock = (id) => db.products.filter((p) => p.categoryId === id && shopStockOk(p)).length;
+  el.innerHTML = cats.map((c, i) => {
     const visible = c.shopVisible !== false;
     return `<div class="shop-cat-row">
-      <span class="shop-cat-name">${esc(c.name)} <span class="muted">(${count(c.id)} mặt hàng · ${inStock(c.id)} còn hàng)</span></span>
+      <span class="shop-cat-name">${esc(c.name)} <span class="muted">(${count(c.id)} mặt hàng · ${inStock(c.id)} lên web)</span></span>
       <span class="shop-cat-state ${visible ? "on" : "off"}">${visible ? "Đang hiển thị" : "Đang ẩn"}</span>
       <label class="switch" title="${visible ? "Đang hiển thị trên web — bấm để ẩn" : "Đang ẩn khỏi web — bấm để hiển thị"}">
         <input type="checkbox" data-shop-cat="${c.id}" ${visible ? "checked" : ""}>
         <span class="slider"></span>
       </label>
+      <span class="shop-move">
+        <button class="btn btn-ghost shop-mv" type="button" data-cat-up="${c.id}" ${i === 0 ? "disabled" : ""} title="Lên trên">↑</button>
+        <button class="btn btn-ghost shop-mv" type="button" data-cat-down="${c.id}" ${i === cats.length - 1 ? "disabled" : ""} title="Xuống dưới">↓</button>
+      </span>
     </div>`;
   }).join("") || '<p class="muted">Chưa có loại hàng nào.</p>';
   el.querySelectorAll("[data-shop-cat]").forEach((cb) => (cb.onchange = async () => {
@@ -1871,10 +2024,62 @@ async function renderShopSettings() {
     if (!cat) return;
     cat.shopVisible = cb.checked;
     await DB.put("categories", cat);
-    DB.logActivity(`${cb.checked ? "Hiện" : "Ẩn"} loại hàng “${cat.name}” trên web bán online`, 0, "🌐");
+    DB.logActivity(`${cb.checked ? "Hiện" : "Ẩn"} loại hàng “${cat.name}” trên web bán hàng`, 0, "🌐");
     notify(cb.checked ? `Đã hiển thị “${cat.name}” trên web.` : `Đã ẩn “${cat.name}” khỏi web.`);
-    renderShopSettings();
+    reloadShopPreview(); renderShopSettings();
   }));
+  const moveCat = async (id, dir) => {
+    const idx = cats.findIndex((c) => c.id === id);
+    const j = idx + dir;
+    if (idx < 0 || j < 0 || j >= cats.length) return;
+    [cats[idx], cats[j]] = [cats[j], cats[idx]];
+    await reorderShopItems("categories", cats);
+    DB.logActivity(`Đổi vị trí loại hàng “${cats[j].name}” trên web bán hàng`, 0, "🌐");
+    reloadShopPreview(); renderShopSettings();
+  };
+  el.querySelectorAll("[data-cat-up]").forEach((b) => (b.onclick = () => moveCat(b.dataset.catUp, -1)));
+  el.querySelectorAll("[data-cat-down]").forEach((b) => (b.onclick = () => moveCat(b.dataset.catDown, 1)));
+}
+
+function renderShopProdList(db) {
+  const el = $("#shopProdList");
+  if (!el) return;
+  const cats = sortByShopOrder(db.categories.filter((c) => c.shopVisible !== false), (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "vi"));
+  let html = "";
+  for (const c of cats) {
+    const items = sortByShopOrder(
+      db.products.filter((p) => p.categoryId === c.id && shopStockOk(p)),
+      (a, b) => String(b.code || "").localeCompare(String(a.code || "")));
+    if (!items.length) continue;
+    html += `<div class="shop-prod-group">
+      <div class="shop-prod-group-head">${esc(c.name)} <span class="muted">(${items.length} món lên web)</span></div>
+      ${items.map((p, i) => `<div class="shop-prod-row">
+        <span class="shop-prod-thumb">${p.image ? `<img src="${esc(p.image)}" alt="">` : "🖼️"}</span>
+        <span class="shop-prod-name">${esc(p.name)}</span>
+        <span class="shop-move">
+          <button class="btn btn-ghost shop-mv" type="button" data-prod-up="${p.id}" ${i === 0 ? "disabled" : ""} title="Lên trên">↑</button>
+          <button class="btn btn-ghost shop-mv" type="button" data-prod-down="${p.id}" ${i === items.length - 1 ? "disabled" : ""} title="Xuống dưới">↓</button>
+        </span>
+      </div>`).join("")}
+    </div>`;
+  }
+  el.innerHTML = html || '<p class="muted">Chưa có mặt hàng nào đủ 1 đơn vị tồn để lên web.</p>';
+  const moveProd = async (id, dir) => {
+    const p = db.products.find((x) => x.id === id);
+    if (!p) return;
+    const items = sortByShopOrder(
+      db.products.filter((x) => x.categoryId === p.categoryId && shopStockOk(x)),
+      (a, b) => String(b.code || "").localeCompare(String(a.code || "")));
+    const idx = items.findIndex((x) => x.id === id);
+    const j = idx + dir;
+    if (idx < 0 || j < 0 || j >= items.length) return;
+    [items[idx], items[j]] = [items[j], items[idx]];
+    await reorderShopItems("products", items);
+    DB.logActivity(`Đổi vị trí món “${p.name}” trên web bán hàng`, 0, "🌐");
+    reloadShopPreview(); renderShopSettings();
+  };
+  el.querySelectorAll("[data-prod-up]").forEach((b) => (b.onclick = () => moveProd(b.dataset.prodUp, -1)));
+  el.querySelectorAll("[data-prod-down]").forEach((b) => (b.onclick = () => moveProd(b.dataset.prodDown, 1)));
 }
 }
 $("#onlineRefreshBtn").addEventListener("click", () => renderOnlineOrders());

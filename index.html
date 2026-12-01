@@ -57,7 +57,7 @@
         <button class="nav-tab" data-view="products" type="button">Hàng hóa</button>
         <button class="nav-tab" data-view="orders" type="button">Đơn hàng</button>
         <button class="nav-tab" data-view="onlineOrders" type="button">Đơn online <span id="onlineBadge" class="badge badge-red" hidden>0</span></button>
-        <button class="nav-tab" data-view="shopSettings" type="button">🌐 Web bán online</button>
+        <button class="nav-tab" data-view="shopSettings" type="button">Web bán hàng</button>
         <button class="nav-tab" data-view="customers" type="button">Khách hàng</button>
         <button class="nav-tab" data-view="employees" type="button">Nhân viên</button>
         <button class="nav-tab" data-view="cashbook" type="button">Sổ quỹ</button>
@@ -202,16 +202,81 @@
       <div id="onlineEmpty" class="empty-state" hidden>Chưa có đơn online nào.</div>
     </section>
 
-    <!-- ===== WEB BÁN ONLINE (cài đặt trang bán hàng) ===== -->
+    <!-- ===== WEB BÁN HÀNG (chỉnh sửa giao diện trang bán hàng) ===== -->
     <section id="view-shopSettings" class="view" hidden>
       <div class="page-head">
-        <h2>Web bán online</h2>
+        <h2>Web bán hàng</h2>
         <div class="period-picker">
           <a class="btn btn-outline" href="./shop/" target="_blank" rel="noopener">🌐 Mở trang bán hàng</a>
+          <button id="shopPreviewReloadBtn" class="btn btn-outline" type="button" title="Tải lại khung xem trước">⟳ Tải lại xem trước</button>
         </div>
       </div>
-      <p class="muted">Bật/tắt từng loại hàng để hiển thị hoặc ẩn khỏi trang bán hàng. Loại hàng bị tắt thì khách không thấy nhóm đó và các món trong nhóm trên web. Chỉ Quản trị mới thấy mục này.</p>
-      <div id="shopCatList"></div>
+      <p class="muted">Xem trước trang bán hàng đúng như khách thấy, chỉnh sửa ngay tại đây. Thay đổi lưu xong thì bấm “Tải lại xem trước” để thấy ngay. Chỉ Quản trị mới thấy mục này.</p>
+
+      <!-- Xem trước trang bán hàng thật -->
+      <div class="shop-preview-wrap">
+        <iframe id="shopPreview" src="./shop/" title="Xem trước trang bán hàng"></iframe>
+      </div>
+
+      <!-- Chỉnh sửa giao diện -->
+      <div class="card shop-edit-card">
+        <h3>Ảnh bìa &amp; slogan</h3>
+        <div class="shop-edit-row">
+          <img id="shopHeroThumb" class="shop-thumb-lg" alt="Ảnh bìa hiện tại">
+          <div class="shop-edit-col">
+            <label class="btn btn-outline" for="shopHeroFile" style="cursor:pointer">📷 Đổi ảnh bìa</label>
+            <input id="shopHeroFile" type="file" accept="image/*" hidden>
+            <button id="shopHeroResetBtn" class="btn btn-ghost" type="button">↩ Về ảnh mặc định</button>
+            <p class="muted" style="margin:6px 0 0">Ảnh ngang, càng rộng càng đẹp (khuyên ≥ 1600px).</p>
+          </div>
+        </div>
+        <div class="shop-edit-row">
+          <div class="shop-edit-col" style="flex:1">
+            <label for="shopSlogan1">Slogan — dòng 1</label>
+            <input id="shopSlogan1" type="text" autocomplete="off">
+            <label for="shopSlogan2" style="margin-top:8px">Slogan — dòng 2</label>
+            <input id="shopSlogan2" type="text" autocomplete="off">
+          </div>
+        </div>
+        <button id="shopSloganSaveBtn" class="btn btn-primary" type="button">Lưu slogan</button>
+      </div>
+
+      <div class="card shop-edit-card">
+        <h3>Logo, tên &amp; câu giới thiệu</h3>
+        <div class="shop-edit-row">
+          <img id="shopLogoThumb" class="shop-thumb" alt="Logo hiện tại">
+          <div class="shop-edit-col">
+            <label class="btn btn-outline" for="shopLogoFile" style="cursor:pointer">📷 Đổi logo</label>
+            <input id="shopLogoFile" type="file" accept="image/*" hidden>
+            <button id="shopLogoResetBtn" class="btn btn-ghost" type="button">↩ Về logo mặc định</button>
+          </div>
+        </div>
+        <div class="shop-edit-row">
+          <div class="shop-edit-col" style="flex:1">
+            <label for="shopStoreName">Tên cửa hàng</label>
+            <input id="shopStoreName" type="text" autocomplete="off">
+            <label for="shopTagline1" style="margin-top:8px">Câu giới thiệu — dòng 1</label>
+            <input id="shopTagline1" type="text" autocomplete="off">
+            <label for="shopTagline2" style="margin-top:8px">Câu giới thiệu — dòng 2</label>
+            <input id="shopTagline2" type="text" autocomplete="off">
+          </div>
+        </div>
+        <button id="shopBrandSaveBtn" class="btn btn-primary" type="button">Lưu tên &amp; giới thiệu</button>
+      </div>
+
+      <!-- Loại hàng: thứ tự + hiển thị/ẩn -->
+      <div class="card shop-edit-card">
+        <h3>Loại hàng — thứ tự hiển thị trên web</h3>
+        <p class="muted">Bấm ↑ ↓ để đổi vị trí nhóm trên trang bán. Tắt công tắc thì ẩn cả nhóm khỏi web.</p>
+        <div id="shopCatList"></div>
+      </div>
+
+      <!-- Mặt hàng trong từng loại: thứ tự -->
+      <div class="card shop-edit-card">
+        <h3>Mặt hàng trong từng loại</h3>
+        <p class="muted">Chỉ mặt hàng còn từ 1 đơn vị trở lên mới lên web (0,92 Kg thì không lên). Bấm ↑ ↓ để đổi vị trí món trong nhóm của nó.</p>
+        <div id="shopProdList"></div>
+      </div>
     </section>
 
     <!-- ===== KHÁCH HÀNG ===== -->

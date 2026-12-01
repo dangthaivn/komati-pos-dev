@@ -24,11 +24,29 @@
   const qtyStep = (unit) => (String(unit || "").trim().toLowerCase() === "kg" ? 0.1 : 1);
   // "Mới nhất": hàng chưa lưu ngày tạo, dùng mã hàng giảm dần làm mốc
   // (mã sau thường là hàng nhập sau — đúng với cả mã tự sinh lẫn mã kiểm kê).
+  // Khi Sếp đã sắp xếp vị trí trong tab "Web bán hàng" (shopOrder) thì
+  // thứ tự đó thắng; món chưa có shopOrder vẫn xếp theo mã giảm dần.
+  const byShopOrder = (a, b) => {
+    const oa = (typeof a.shopOrder === "number" ? a.shopOrder : 1e9);
+    const ob = (typeof b.shopOrder === "number" ? b.shopOrder : 1e9);
+    if (oa !== ob) return oa - ob;
+    return String(b.code || "").localeCompare(String(a.code || ""));
+  };
   const sortProducts = (list, mode) => {
     const arr = [...list];
     if (mode === "price-desc") arr.sort((a, b) => (b.price || 0) - (a.price || 0));
     else if (mode === "price-asc") arr.sort((a, b) => (a.price || 0) - (b.price || 0));
-    else arr.sort((a, b) => String(b.code || "").localeCompare(String(a.code || "")));
+    else arr.sort(byShopOrder);
+    return arr;
+  };
+  const sortCats = (list) => {
+    const arr = [...list];
+    arr.sort((a, b) => {
+      const oa = (typeof a.shopOrder === "number" ? a.shopOrder : 1e9);
+      const ob = (typeof b.shopOrder === "number" ? b.shopOrder : 1e9);
+      if (oa !== ob) return oa - ob;
+      return String(a.name || "").localeCompare(String(b.name || ""), "vi");
+    });
     return arr;
   };
   let toastTimer = null;
@@ -74,6 +92,28 @@
     return true;
   }
 
+  // ---------- Cài đặt giao diện web (tab "Web bán hàng" trong app) ----------
+  // Doc shopSettings/main: heroImage, slogan1, slogan2, logoImage, storeName,
+  // tagline1, tagline2. Thiếu doc/field nào thì giữ mặc định trong HTML.
+  function applyShopSettings(s) {
+    if (!s) return;
+    if (s.heroImage) { const h = $("#heroSec"); if (h) h.style.backgroundImage = `url(${s.heroImage})`; }
+    if (s.slogan1 || s.slogan2) {
+      const h1 = $("#heroSlogan");
+      if (h1) h1.innerHTML = `${esc(s.slogan1 || "")}<br><span class="tone">${esc(s.slogan2 || "")}</span>`;
+    }
+    if (s.logoImage) { const im = $("#shopLogo"); if (im) im.src = s.logoImage; }
+    if (s.storeName) { const n = $("#shopName"); if (n) n.textContent = s.storeName; }
+    if (s.tagline1) { const t = $("#shopTag1"); if (t) t.textContent = s.tagline1; }
+    if (s.tagline2) { const t = $("#shopTag2"); if (t) t.textContent = s.tagline2; }
+  }
+  async function loadShopSettings() {
+    try {
+      const doc = await db.collection("shopSettings").doc("main").get();
+      if (doc.exists) applyShopSettings(doc.data());
+    } catch (e) { console.warn("Không tải được cài đặt giao diện web:", e); }
+  }
+
   async function loadShop() {
     try {
       const [catSnap, prodSnap] = await Promise.all([
@@ -81,13 +121,14 @@
         db.collection("products").get(),
       ]);
       categories = catSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      // Loại hàng bị tắt trong tab "Web bán online" của app (shopVisible === false)
+      // Loại hàng bị tắt trong tab "Web bán hàng" của app (shopVisible === false)
       // thì ẩn cả nhóm lẫn các món trong nhóm khỏi trang bán.
       const hiddenCats = new Set(categories.filter((c) => c.shopVisible === false).map((c) => c.id));
-      categories = categories.filter((c) => !hiddenCats.has(c.id));
+      categories = sortCats(categories.filter((c) => !hiddenCats.has(c.id)));
+      // Chỉ món còn từ 1 đơn vị trở lên mới lên web (0,92 Kg thì không).
       products = prodSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((p) => !p.isBundle && (Number(p.stock) || 0) > 0 && !hiddenCats.has(p.categoryId));
+        .filter((p) => !p.isBundle && roundQty(p.stock) >= 1 && !hiddenCats.has(p.categoryId));
       // Giỏ có thể chứa món đã hết hàng (bán hết sau khi khách bỏ giỏ): bỏ khỏi giỏ.
       cart = cart.filter((l) => prodById(l.productId));
       saveCart();
@@ -173,7 +214,7 @@
       const page = expanded ? items : items.slice(0, GROUP_LIMIT);
       shown += page.length;
       html += `<section class="group-sec" data-group="${esc(c.id)}">
-        <div class="group-head"><p class="eyebrow">Farm Plus</p><h2>${esc(c.name)}</h2><div class="gcount">${items.length} món còn hàng</div></div>
+        <div class="group-head"><h2>${esc(c.name)}</h2><div class="gcount">${items.length} món còn hàng</div></div>
         <div class="shop-grid">${page.map(cardHTML).join("")}</div>
         ${items.length > GROUP_LIMIT && !expanded ? `<div class="more-wrap"><button class="more-btn" type="button" data-more="${esc(c.id)}">Xem thêm ${items.length - GROUP_LIMIT} món ↓</button></div>` : ""}
       </section>`;
@@ -184,7 +225,7 @@
       const page = ungrouped.slice(0, GROUP_LIMIT);
       shown += page.length;
       html += `<section class="group-sec">
-        <div class="group-head"><p class="eyebrow">Farm Plus</p><h2>Hàng khác</h2><div class="gcount">${ungrouped.length} món còn hàng</div></div>
+        <div class="group-head"><h2>Hàng khác</h2><div class="gcount">${ungrouped.length} món còn hàng</div></div>
         <div class="shop-grid">${page.map(cardHTML).join("")}</div>
       </section>`;
     }
@@ -387,5 +428,5 @@
   $("#shopSort").addEventListener("change", (e) => { sortMode = e.target.value; renderGroups(); });
   $("#cartBtn").onclick = openCart;
   $("#coSubmit").onclick = submitOrder;
-  if (initFirebase()) loadShop();
+  if (initFirebase()) { loadShopSettings(); loadShop(); }
 })();
