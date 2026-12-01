@@ -1,6 +1,7 @@
 /* KOMATI — màn hình Bán hàng (POS). */
 let posCart = []; // {productId, name, unit, qty, price, costPrice, discount, unitOptions}
 let posCustomer = null;
+let posOnlineOrderId = null; // đơn online đang chuyển qua POS (saveOrder xong sẽ đánh dấu "đã xác nhận").
 let posPayment = "cash"; // cash | transfer | debt | cod (COD: shipper ứng tiền hàng, tự giữ phí ship)
 let posDiscountType = "amount"; // amount (VNĐ) | percent (%)
 // Khách đưa có đang do nhân viên tự nhập số khác với Tổng tiền không.
@@ -911,6 +912,24 @@ async function saveOrder(printAfter) {
     await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng ghi nợ", method: "debt", amount: t.total, person: order.customerName, note: `Bán hàng ${order.code} (Ghi nợ)`, orderId: order.id });
   }
   DB.logActivity(`Bán đơn hàng ${order.code} cho ${order.customerName}`, t.total, "🛒");
+  // Đơn này chuyển từ Đơn online qua: đánh dấu đơn online "đã xác nhận"
+  // (kèm mã đơn POS) — kho đã trừ ở trên nên đơn online coi như đã chốt.
+  if (posOnlineOrderId) {
+    try {
+      const oid = posOnlineOrderId;
+      posOnlineOrderId = null;
+      const oo = (typeof onlineOrdersCache !== "undefined" ? onlineOrdersCache.find((x) => x.id === oid) : null);
+      await firebase.firestore().collection("onlineOrders").doc(oid).update({
+        status: "đã xác nhận",
+        total: t.total,
+        shipFee: t.ship,
+        posOrderCode: order.code,
+        confirmedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        ...(oo ? { items: (oo.items || []).map((it) => ({ ...it, actualQty: onlineActualQty(it) })) } : {}),
+      });
+      DB.logActivity(`Đơn online ${oo ? oo.code : oid} đã chốt qua POS (${order.code})`, t.total, "🌐");
+    } catch (e) { console.warn("Đánh dấu đơn online đã xác nhận chưa được:", e); }
+  }
   // Lưu xong: bỏ hóa đơn vừa lưu khỏi danh sách tab, chuyển sang hóa đơn
   // khác (hoặc tạo hóa đơn mới nếu không còn hóa đơn nào).
   posInvoices = posInvoices.filter((v) => v.id !== posActiveId);

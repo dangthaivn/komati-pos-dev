@@ -623,3 +623,20 @@ select.mini-input { width: auto; }
 .stat-sub.amber { color: #b7791f; font-weight: 700; }
 .stat-sub.blue { color: #1565c0; font-weight: 700; }
 .stat-sub.green { color: #2e7d32; font-weight: 700; }
+
+/* ===== Tab "Web bán hàng": sửa đánh giá + xem trước đánh giá ===== */
+.shop-review-edit { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+.shop-review-head { font-weight: 800; font-size: 14px; margin-bottom: 8px; }
+.shop-review-edit label { font-weight: 700; font-size: 13px; display: block; margin-bottom: 4px; }
+.shop-review-edit input[type="text"], .shop-review-edit textarea { width: 100%; }
+.pv-reviews { padding: 20px 16px 8px; background: #fff; }
+.pv-eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; color: #2e7d32; margin: 0 0 6px; }
+.pv-reviews h2 { margin: 0 0 14px; font-size: 22px; font-weight: 800; color: #173d1b; }
+.pv-rev-grid { display: grid; gap: 12px; }
+@media (min-width: 720px) { .pv-rev-grid { grid-template-columns: repeat(3, 1fr); } }
+.pv-rev-card { background: #fbfdfb; border: 1px solid #e9e6df; border-radius: 18px; padding: 16px; }
+.pv-rev-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.pv-rev-avt { width: 44px; height: 44px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; color: #fff; }
+.pv-rev-name { display: block; font-weight: 700; font-size: 14px; }
+.pv-rev-stars { display: block; color: #d4a017; font-size: 13px; letter-spacing: 1px; }
+.pv-rev-text { font-size: 13.5px; color: #33413a; margin: 0; line-height: 1.5; }

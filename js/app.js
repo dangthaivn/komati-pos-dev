@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v98-dev";
+const APP_VERSION = "v99-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -144,6 +144,7 @@ function enterApp() {
   showView("dashboard");
   checkExpiry();
   refreshOnlineBadge(); // số đơn online chờ xác nhận hiện trên tab Đơn online.
+  startOnlineOrderSoundWatch(); // kêu chuông khi có đơn online mới.
   // Mở app từ thông báo đẩy: vào thẳng tab Đơn hàng.
   if (window.location.hash === "#orders") {
     showView("orders");
@@ -1741,9 +1742,11 @@ $("#bulkDeleteOrders").addEventListener("click", async () => {
 /* ---------- ĐƠN ONLINE (khách đặt trên trang bán hàng) ---------- */
 // Đơn online nằm ở collection riêng "onlineOrders" (không qua DB.get() —
 // app chỉ tải COLS cố định). Quy trình: khách đặt (chờ xác nhận) → Sếp cân
-// lại số lượng thực tế + nhập phí ship → liên lạc khách qua Zalo → bấm
-// "Hoàn thành đơn" mới trừ kho theo số lượng THỰC TẾ (FEFO) → "đã xác nhận"
-// → giao xong thì bấm "Đã giao xong" → "hoàn thành".
+// lại số lượng thực tế + nhập phí ship → copy tin nhắn chốt đơn gửi Zalo
+// khách (không có Zalo thì gọi điện) → khách đồng ý thì bấm "Chuyển qua POS
+// & In đơn" để nạp đơn vào POS → bấm LƯU & IN ở POS mới trừ kho (FEFO) và
+// in hóa đơn, lúc đó đơn online tự chuyển "đã xác nhận" → giao xong thì bấm
+// "Đã giao xong" → "hoàn thành".
 let onlineOrdersCache = [];
 let onlineFilter = "all";
 async function fetchOnlineOrders() {
@@ -1781,23 +1784,38 @@ function onlineZaloLink(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
   return digits ? `https://zalo.me/${digits}` : "";
 }
-// Phiếu chốt đơn gửi Zalo khách (đã cân + ship).
+// Tin nhắn chốt đơn gửi Zalo khách — đúng mẫu Sếp đưa: chào khách, liệt kê
+// từng món (Kg thì ghi "Đặt X -> Cân thực tế: Y", món đếm thì chỉ ghi SL),
+// tiền hàng thực tế, phí ship kèm địa chỉ, tổng thanh toán, hình thức trả.
 function onlineCustomerText(o) {
-  const lines = (o.items || []).map((it) => {
-    const q = onlineActualQty(it);
-    const unit = esc(it.unit || "");
-    return `- ${it.name}: ${DB.roundQty(q)} ${unit} × ${fmt(it.price)}đ = ${fmt(Math.round(q * it.price))}đ`;
-  });
+  const goods = (o.items || []).reduce((s, it) => s + Math.round(onlineActualQty(it) * (Number(it.price) || 0)), 0);
   const ship = Number(o.shipFee) || 0;
+  const lines = (o.items || []).map((it, idx) => {
+    const q = onlineActualQty(it);
+    const unit = String(it.unit || "");
+    const isKg = unit.trim().toLowerCase() === "kg";
+    const desc = isKg
+      ? `${it.name} (Đặt ${DB.roundQty(it.qty)} ${unit} -> Cân thực tế: ${DB.roundQty(q)} ${unit})`
+      : `${it.name}: ${DB.roundQty(q)} ${unit}`;
+    return `${idx + 1}. ${desc} x ${fmt(it.price)}đ = ${fmt(Math.round(q * (Number(it.price) || 0)))}đ`;
+  });
+  const sep = "---------------------------";
+  const shipLine = o.deliveryMethod === "delivery" && o.customerAddress
+    ? `🛵 Phí ship (${o.customerAddress}): ${fmt(ship)}đ`
+    : `🛵 Phí ship: ${fmt(ship)}đ`;
   return [
-    `Farm Plus — Phiếu chốt đơn ${o.code || ""}`,
-    `Khách: ${o.customerName || ""} (${o.customerPhone || ""})`,
-    ...(o.customerAddress ? [`Địa chỉ: ${o.customerAddress}`] : []),
-    `Thanh toán: ${o.payment === "transfer" ? "Chuyển khoản" : "COD"}`,
+    `FARM PLUS XIN CHỐT ĐƠN HÀNG #${o.code || ""}`,
+    `Cảm ơn ${o.customerName || ""} đã đặt hàng tại Farm Plus (13 Trần Quang Khải)!`,
+    `Shop đã lựa quả tươi ngon và cân thực tế đơn của mình như sau ạ:`,
+    sep,
     ...lines,
-    ...(ship > 0 ? [`Phí ship: ${fmt(ship)}đ`] : []),
-    `Tổng thanh toán: ${fmt(onlineActualTotal(o))}đ`,
-    `Cảm ơn quý khách đã ủng hộ Farm Plus!`,
+    sep,
+    `💵 Tiền hàng thực tế: ${fmt(goods)}đ`,
+    shipLine,
+    `✅ TỔNG THANH TOÁN: ${fmt(goods + ship)}đ`,
+    `💳 Hình thức: ${o.payment === "transfer" ? "Chuyển khoản ngân hàng" : "COD (tiền mặt khi nhận hàng)"}`,
+    sep,
+    `📞 Hotline/Zalo Farm Plus: 0775 657585`,
   ].join("\n");
 }
 // Báo đơn vào nhóm Zalo cửa hàng (cho nhân viên soạn/giao).
@@ -1933,7 +1951,7 @@ function onlineOrderCardHTML(o) {
         <div>💳 ${o.payment === "transfer" ? "Chuyển khoản ngân hàng" : "COD (tiền mặt khi nhận hàng)"}</div>
         ${o.note ? `<div class="online-note"><b>Lưu ý của khách:</b> ${esc(o.note)}</div>` : ""}
         <div class="online-actions">
-          ${isPending ? `<button class="btn btn-primary" type="button" data-online-complete="${esc(o.id)}">✓ Hoàn thành đơn</button>` : ""}
+          ${isPending ? `<button class="btn btn-primary" type="button" data-online-transfer="${esc(o.id)}">🖨️ Chuyển qua POS &amp; In đơn</button>` : ""}
           ${isConfirmed ? `<button class="btn btn-primary" type="button" data-online-delivered="${esc(o.id)}">✓ Đã giao xong</button>` : ""}
           ${zalo ? `<a class="btn btn-zalo" href="${zalo}" target="_blank" rel="noopener">💬 Mở Zalo khách</a>` : ""}
           ${isPending ? `<button class="btn btn-outline" type="button" data-online-cancel="${esc(o.id)}">Hủy đơn</button>` : ""}
@@ -1950,7 +1968,7 @@ function onlineOrderCardHTML(o) {
           <span class="online-total">Tổng thanh toán sau cân &amp; ship: <b data-order-total="${esc(o.id)}">${fmt(total)}đ</b></span>
         </div>
         <div class="online-actions">
-          <button class="btn btn-outline" type="button" data-online-copy-customer="${esc(o.id)}">📋 Copy phiếu chốt đơn gửi Zalo khách</button>
+          <button class="btn btn-outline" type="button" data-online-copy-customer="${esc(o.id)}">📋 Copy tin nhắn chốt đơn gửi Zalo khách</button>
           <button class="btn btn-outline" type="button" data-online-copy-store="${esc(o.id)}">📋 Copy &amp; báo đơn vào nhóm Zalo cửa hàng</button>
         </div>
       </div>
@@ -1979,12 +1997,12 @@ function bindOnlineCards(listEl) {
   };
   listEl.querySelectorAll(".online-actual").forEach((inp) => inp.addEventListener("input", () => recalc(inp.dataset.order)));
   listEl.querySelectorAll(".online-ship").forEach((inp) => inp.addEventListener("input", () => recalc(inp.dataset.order)));
-  listEl.querySelectorAll("[data-online-complete]").forEach((b) => (b.onclick = () => completeOnlineOrder(b.dataset.onlineComplete)));
+  listEl.querySelectorAll("[data-online-transfer]").forEach((b) => (b.onclick = () => transferOnlineOrderToPOS(b.dataset.onlineTransfer)));
   listEl.querySelectorAll("[data-online-delivered]").forEach((b) => (b.onclick = () => markOnlineDelivered(b.dataset.onlineDelivered)));
   listEl.querySelectorAll("[data-online-cancel]").forEach((b) => (b.onclick = () => cancelOnlineOrder(b.dataset.onlineCancel)));
   listEl.querySelectorAll("[data-online-copy-customer]").forEach((b) => (b.onclick = () => {
     const o = onlineOrdersCache.find((x) => x.id === b.dataset.onlineCopyCustomer);
-    if (o) copyText(onlineCustomerText(o), "Đã copy phiếu chốt đơn — dán vào Zalo khách.");
+    if (o) copyText(onlineCustomerText(o), "Đã copy tin nhắn chốt đơn — dán vào Zalo khách.");
   }));
   listEl.querySelectorAll("[data-online-copy-store]").forEach((b) => (b.onclick = () => {
     const o = onlineOrdersCache.find((x) => x.id === b.dataset.onlineCopyStore);
@@ -2004,12 +2022,20 @@ async function saveOnlineDraft(orderId) {
     });
   } catch (e) { console.warn("Lưu nháp đơn online chưa được:", e); }
 }
-async function completeOnlineOrder(id) {
+// Chuyển đơn online qua POS để in và giao hàng (sau khi khách đã đồng ý
+// với số lượng thực tế + tổng tiền qua Zalo/điện thoại).
+// - Nạp các món (số lượng THỰC TẾ đã cân) vào 1 hóa đơn POS mới, kèm khách,
+//   hình thức trả và phí ship; chuyển sang tab Bán hàng.
+// - Chưa trừ kho ở đây: kho chỉ trừ khi nhân viên bấm LƯU & IN ở POS.
+//   Lúc POS lưu xong, saveOrder sẽ tự đánh dấu đơn online này "đã xác nhận".
+// - Nếu nhân viên bỏ hóa đơn POS giữa chừng (không lưu), đơn online vẫn ở
+//   "chờ xác nhận" nên không bị mất dấu.
+async function transferOnlineOrderToPOS(id) {
   const o = onlineOrdersCache.find((x) => x.id === id);
   if (!o) return;
   if (o.status !== "chờ xác nhận") { notify("Đơn này đã được xử lý rồi."); return; }
   const total = onlineActualTotal(o);
-  // Kiểm tra tồn kho theo số lượng THỰC TẾ (tránh trừ âm khi hàng vừa bán hết ở quầy).
+  // Kiểm tra tồn kho theo số lượng THỰC TẾ trước khi chuyển qua POS.
   const db = DB.get();
   const short = [];
   for (const it of (o.items || [])) {
@@ -2019,27 +2045,46 @@ async function completeOnlineOrder(id) {
     if ((Number(p.stock) || 0) < need) short.push(`${it.name} (còn ${DB.roundQty(p.stock)} ${esc(p.unit)}, cần ${DB.roundQty(need)})`);
   }
   if (short.length) {
-    notify("Không đủ hàng để hoàn thành: " + short.join("; ") + ".");
+    notify("Không đủ hàng để chuyển qua POS: " + short.join("; ") + ".");
     return;
   }
-  if (!await confirmBox("Hoàn thành đơn online", `Hoàn thành đơn ${o.code} (${fmt(total)}đ) và trừ kho theo số lượng thực tế cho ${o.customerName}?`)) return;
-  // Trừ kho theo lô hết hạn trước (FEFO) với số lượng thực tế, rồi mới đổi trạng thái.
-  for (const it of (o.items || [])) {
-    const p = db.products.find((x) => x.id === it.productId);
-    if (!p) continue;
-    DB.deductFromLots(p, onlineActualQty(it));
-    await DB.put("products", p);
+  if (!await confirmBox("Chuyển đơn qua POS", `Chuyển đơn ${o.code} (${fmt(total)}đ) qua POS để in và giao hàng cho ${o.customerName}? Kho sẽ trừ khi bấm LƯU & IN ở POS.`)) return;
+  // Tìm khách theo SĐT; chưa có thì tạo mới để đơn POS gắn đúng khách.
+  const phoneDigits = String(o.customerPhone || "").replace(/\D/g, "");
+  let customer = db.customers.find((c) => String(c.phone || "").replace(/\D/g, "") === phoneDigits && phoneDigits);
+  if (!customer) {
+    customer = {
+      id: DB.uid("kh"),
+      code: "KH" + String(1000000 + db.customers.length + 1),
+      name: o.customerName || "Khách online",
+      phone: o.customerPhone || "",
+      address: o.customerAddress || "",
+      debt: 0, totalBought: 0,
+    };
+    await DB.put("customers", customer);
   }
-  await firebase.firestore().collection("onlineOrders").doc(id).update({
-    status: "đã xác nhận",
-    items: (o.items || []).map((it) => ({ ...it, actualQty: onlineActualQty(it) })),
-    shipFee: Number(o.shipFee) || 0,
-    total,
-    confirmedAt: firebase.firestore.FieldValue.serverTimestamp(),
+  // Nạp món vào hóa đơn POS mới (số lượng thực tế, chia lô FEFO).
+  posNewInvoice();
+  const inv = posInvoices.find((x) => x.id === posActiveId);
+  inv.cart = (o.items || []).map((it) => {
+    const p = db.products.find((x) => x.id === it.productId);
+    const qty = onlineActualQty(it);
+    const line = { productId: it.productId, name: it.name, unit: it.unit, qty, price: it.price, costPrice: p ? p.costPrice : 0, discount: 0, isBundle: false, components: [] };
+    if (p && Array.isArray(p.lots) && p.lots.length) allocFEFO(p, line, qty);
+    return line;
   });
-  DB.logActivity(`Hoàn thành đơn online ${o.code}`, total, "🌐");
-  notify(`Đã hoàn thành đơn ${o.code} (${fmt(total)}đ) và trừ kho.`);
-  renderOnlineOrders();
+  inv.customer = customer;
+  inv.payment = o.payment === "transfer" ? "transfer" : o.payment === "cod" ? "cod" : "cash";
+  inv.shipping = String(Number(o.shipFee) || 0);
+  inv.discountType = "amount";
+  inv.discountValue = "0";
+  // Tiền khách trả: mặc định bằng tổng đơn (trừ ghi nợ thì để 0).
+  inv.paid = inv.payment === "debt" ? "0" : String(total);
+  inv.paidManual = false;
+  posOnlineOrderId = o.id;
+  posApplyInvoice(inv);
+  showView("pos");
+  notify(`Đã chuyển đơn ${o.code} qua POS. Bấm LƯU & IN để lưu đơn và in hóa đơn.`);
 }
 async function markOnlineDelivered(id) {
   const o = onlineOrdersCache.find((x) => x.id === id);
@@ -2065,7 +2110,7 @@ async function cancelOnlineOrder(id) {
 async function changeOnlineStatus(id, newStatus) {
   const o = onlineOrdersCache.find((x) => x.id === id);
   if (!o || o.status === newStatus) return;
-  if (newStatus === "đã xác nhận") { await completeOnlineOrder(id); return; }
+  if (newStatus === "đã xác nhận") { await transferOnlineOrderToPOS(id); return; }
   if (newStatus === "hoàn thành") {
     if (o.status === "đã xác nhận") { await markOnlineDelivered(id); return; }
     notify("Đơn phải ở trạng thái đã chốt mới giao xong được.");
@@ -2077,6 +2122,66 @@ async function changeOnlineStatus(id, newStatus) {
     notify("Không đưa đơn đã xử lý về lại chờ xác nhận được.");
     renderOnlineOrders();
   }
+}
+// ---- Tiếng báo khi có đơn online mới ----
+// App tự kiểm tra đơn online mỗi 30 giây (sau khi đăng nhập). Thấy đơn
+// "chờ xác nhận" nào chưa từng thấy thì kêu chuông 2 tiếng để nhân viên
+// ở quầy biết, dù đang ở tab nào. Dùng Web Audio API nên không cần file nhạc.
+let onlineKnownPending = new Set();
+let onlinePollTimer = null;
+let onlineAudioCtx = null;
+function playNewOrderSound() {
+  try {
+    if (typeof AudioContext === "undefined" && typeof webkitAudioContext === "undefined") return;
+    if (!onlineAudioCtx) onlineAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (onlineAudioCtx.state === "suspended") onlineAudioCtx.resume();
+    const ctx = onlineAudioCtx;
+    // Chuông 2 tiếng: nốt Sol rồi nốt Đô cao, mỗi tiếng 0,25 giây.
+    [[784, 0], [1047, 0.3]].forEach(([freq, delay]) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
+      gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + delay + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + 0.28);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + delay);
+      osc.stop(ctx.currentTime + delay + 0.3);
+    });
+  } catch (e) { console.warn("Không phát được tiếng báo đơn mới:", e); }
+}
+async function checkNewOnlineOrders() {
+  if (!DB.isFirebase()) return;
+  try {
+    const list = await fetchOnlineOrders();
+    const pending = list.filter((o) => o.status === "chờ xác nhận");
+    const fresh = pending.filter((o) => !onlineKnownPending.has(o.id));
+    if (fresh.length && onlineKnownPending.size > 0) {
+      // Có đơn mới thật (không phải lần tải đầu sau khi mở app).
+      playNewOrderSound();
+      notify(`🔔 Có ${fresh.length} đơn online mới: ${fresh.map((o) => o.code).join(", ")} — vào tab Đơn online để xử lý.`);
+    }
+    onlineKnownPending = new Set(pending.map((o) => o.id));
+    refreshOnlineBadge(list);
+  } catch (e) { console.warn("Kiểm tra đơn online mới chưa được:", e); }
+}
+function startOnlineOrderSoundWatch() {
+  if (!DB.isFirebase() || onlinePollTimer) return;
+  // Tải 1 lần để nhớ các đơn đang chờ (không kêu chuông cho đơn cũ),
+  // rồi kiểm tra mỗi 30 giây.
+  checkNewOnlineOrders();
+  onlinePollTimer = setInterval(checkNewOnlineOrders, 30000);
+  // Trình duyệt chỉ cho phát tiếng sau khi người dùng đã chạm/click vào app.
+  // Mở sẵn AudioContext ở lần chạm đầu để lúc có đơn mới là kêu được ngay.
+  const unlock = () => {
+    try {
+      if (!onlineAudioCtx) onlineAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (onlineAudioCtx.state === "suspended") onlineAudioCtx.resume();
+    } catch (e) {}
+    document.removeEventListener("pointerdown", unlock);
+  };
+  document.addEventListener("pointerdown", unlock);
 }
 async function refreshOnlineBadge(cache) {
   const badge = $("#onlineBadge");
@@ -2101,6 +2206,11 @@ const SHOP_SETTINGS_DEFAULTS = {
   storeName: "Farm Plus",
   tagline1: "Trái cây - thực phẩm nhập khẩu",
   tagline2: "Giỏ quà biếu tặng",
+  reviews: [
+    { name: "Chị Lan Anh", text: "Trái cây tươi, đóng gói cẩn thận, giao đúng hẹn. Mình đặt giỏ quà biếu sếp, ai cũng khen đẹp và ngon." },
+    { name: "Anh Minh Tuấn", text: "Cherry và nho rất ngon, giá hợp lý. Đặt online tiện, nhân viên gọi xác nhận nhanh, giao trong buổi." },
+    { name: "Chị Thu Hà", text: "Mình mua thường xuyên ở đây, trái cây lúc nào cũng tươi. Có hôm hết hàng nhân viên còn gọi báo trước." },
+  ],
 };
 async function getShopSettings() {
   try {
@@ -2249,9 +2359,30 @@ async function renderShopSettings() {
     renderShopSettings();
   };
 
+  // --- Đánh giá từ khách hàng (3 ô: tên + nội dung) ---
+  const reviewsList = $("#shopReviewsList");
+  if (reviewsList) {
+    const cur = (Array.isArray(settings.reviews) && settings.reviews.length ? settings.reviews : SHOP_SETTINGS_DEFAULTS.reviews).slice(0, 3);
+    reviewsList.innerHTML = cur.map((r, i) => `<div class="shop-review-edit">
+      <div class="shop-review-head">Đánh giá ${i + 1} <span class="muted">★★★★★</span></div>
+      <label for="shopRevName${i}">Tên khách</label>
+      <input id="shopRevName${i}" type="text" autocomplete="off" value="${esc(r.name || "")}">
+      <label for="shopRevText${i}" style="margin-top:8px">Nội dung</label>
+      <textarea id="shopRevText${i}" rows="3">${esc(r.text || "")}</textarea>
+    </div>`).join("");
+  }
+  const reviewsSave = $("#shopReviewsSaveBtn");
+  if (reviewsSave) reviewsSave.onclick = async () => {
+    const reviews = [0, 1, 2].map((i) => ({
+      name: ($("#shopRevName" + i) ? $("#shopRevName" + i).value.trim() : "") || SHOP_SETTINGS_DEFAULTS.reviews[i].name,
+      text: ($("#shopRevText" + i) ? $("#shopRevText" + i).value.trim() : "") || SHOP_SETTINGS_DEFAULTS.reviews[i].text,
+    }));
+    await saveShopSettings({ reviews }, "Đã lưu đánh giá.");
+    renderShopSettings();
+  };
+
   renderWebShopPreview(db, settings, defaults);
   renderShopCatList(db);
-  renderShopProdList(db);
 }
 
 // Khung xem trước trực tiếp: vẽ đúng như shop thật (ảnh bìa + slogan,
@@ -2288,15 +2419,28 @@ function renderWebShopPreview(db, settings, defaults) {
       </div>`).join("")}</div>
     </section>`;
   }
+  // Đánh giá từ khách hàng (3 ô, sửa ở mục "Đánh giá từ khách hàng" bên dưới).
+  const reviews = (Array.isArray(settings.reviews) && settings.reviews.length ? settings.reviews : SHOP_SETTINGS_DEFAULTS.reviews).slice(0, 3);
+  const revColors = ["#43a047", "#0288d1", "#ec407a"];
+  const reviewsHtml = `<section class="pv-reviews">
+    <p class="pv-eyebrow">Đánh giá từ khách hàng</p>
+    <h2>Khách hàng nói gì về Farm Plus</h2>
+    <div class="pv-rev-grid">${reviews.map((r, i) => {
+      const initials = String(r.name || "?").replace(/^(Chị|Anh|Cô|Chú|Bác)\s+/i, "").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "?";
+      return `<div class="pv-rev-card">
+        <div class="pv-rev-top"><span class="pv-rev-avt" style="background:${revColors[i % 3]}">${esc(initials)}</span><span><span class="pv-rev-name">${esc(r.name || "")}</span><span class="pv-rev-stars">★★★★★</span></span></div>
+        <p class="pv-rev-text">“${esc(r.text || "")}”</p>
+      </div>`;
+    }).join("")}</div>
+  </section>`;
   wrap.innerHTML = `
     <div class="pv-hero" id="pvHero" style="${heroImg ? `background-image:url(${heroImg});` : ""}background-position:center ${heroPos}%">
       <h1>${esc(slogan1)}<br><span class="tone">${esc(slogan2)}</span></h1>
-      <button class="pv-edit-btn" type="button" data-pv-edit="hero" title="Đổi ảnh bìa">📷</button>
       <span class="pv-drag-hint">Kéo ảnh lên/xuống để chỉnh vị trí</span>
     </div>
     <div class="pv-head">
       <div class="pv-brand">
-        <span class="pv-logo-wrap">${logoImg ? `<img class="pv-logo" src="${logoImg}" alt="Logo">` : `<span class="pv-logo-fallback">F</span>`}<button class="pv-edit-btn pv-edit-logo" type="button" data-pv-edit="logo" title="Đổi logo">📷</button></span>
+        <span class="pv-logo-wrap">${logoImg ? `<img class="pv-logo" src="${logoImg}" alt="Logo">` : `<span class="pv-logo-fallback">F</span>`}</span>
         <span><span class="pv-name">${esc(storeName)}</span>
         <span class="pv-tag">${esc(tag1)}</span>
         <span class="pv-tag">${esc(tag2)}</span></span>
@@ -2304,14 +2448,8 @@ function renderWebShopPreview(db, settings, defaults) {
       <span class="pv-cart">🛒 Giỏ hàng <b>0</b></span>
     </div>
     ${groupsHtml || '<p class="muted" style="padding:16px">Chưa có mặt hàng nào đủ 1 đơn vị tồn để lên web.</p>'}
+    ${reviewsHtml}
     <p class="muted" style="padding:0 16px 16px">Đây là khung xem trước — khách không bấm mua được ở đây. Mở trang bán hàng thật bằng nút “Mở trang bán hàng” ở trên.</p>`;
-
-  // Nút 📷 ở góc ảnh: bấm là mở khung chọn ảnh (dùng chung input ở cột trái).
-  wrap.querySelectorAll("[data-pv-edit]").forEach((b) => (b.onclick = (e) => {
-    e.stopPropagation();
-    const input = b.dataset.pvEdit === "hero" ? $("#shopHeroFile") : $("#shopLogoFile");
-    if (input) input.click();
-  }));
 
   // Kéo ảnh bìa lên/xuống để chỉnh vị trí hiển thị (kiểu Facebook).
   const hero = $("#pvHero");
@@ -2322,7 +2460,6 @@ function renderWebShopPreview(db, settings, defaults) {
       hero.style.backgroundPosition = `center ${curPos}%`;
     };
     hero.addEventListener("pointerdown", (e) => {
-      if (e.target.closest("[data-pv-edit]")) return; // bấm nút 📷 thì không kéo
       dragging = true; startY = e.clientY; startPos = curPos;
       hero.setPointerCapture(e.pointerId);
       hero.style.cursor = "grabbing";
@@ -2390,46 +2527,6 @@ function renderShopCatList(db) {
   el.querySelectorAll("[data-cat-down]").forEach((b) => (b.onclick = () => moveCat(b.dataset.catDown, 1)));
 }
 
-function renderShopProdList(db) {
-  const el = $("#shopProdList");
-  if (!el) return;
-  const cats = sortByShopOrder(db.categories.filter((c) => c.shopVisible !== false), (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "vi"));
-  let html = "";
-  for (const c of cats) {
-    const items = sortByShopOrder(
-      db.products.filter((p) => p.categoryId === c.id && shopStockOk(p)),
-      (a, b) => String(b.code || "").localeCompare(String(a.code || "")));
-    if (!items.length) continue;
-    html += `<div class="shop-prod-group">
-      <div class="shop-prod-group-head">${esc(c.name)} <span class="muted">(${items.length} món lên web)</span></div>
-      ${items.map((p, i) => `<div class="shop-prod-row">
-        <span class="shop-prod-thumb">${p.image ? `<img src="${esc(p.image)}" alt="">` : "🖼️"}</span>
-        <span class="shop-prod-name">${esc(p.name)}</span>
-        <span class="shop-move">
-          <button class="btn btn-ghost shop-mv" type="button" data-prod-up="${p.id}" ${i === 0 ? "disabled" : ""} title="Lên trên">↑</button>
-          <button class="btn btn-ghost shop-mv" type="button" data-prod-down="${p.id}" ${i === items.length - 1 ? "disabled" : ""} title="Xuống dưới">↓</button>
-        </span>
-      </div>`).join("")}
-    </div>`;
-  }
-  el.innerHTML = html || '<p class="muted">Chưa có mặt hàng nào đủ 1 đơn vị tồn để lên web.</p>';
-  const moveProd = async (id, dir) => {
-    const p = db.products.find((x) => x.id === id);
-    if (!p) return;
-    const items = sortByShopOrder(
-      db.products.filter((x) => x.categoryId === p.categoryId && shopStockOk(x)),
-      (a, b) => String(b.code || "").localeCompare(String(a.code || "")));
-    const idx = items.findIndex((x) => x.id === id);
-    const j = idx + dir;
-    if (idx < 0 || j < 0 || j >= items.length) return;
-    [items[idx], items[j]] = [items[j], items[idx]];
-    await reorderShopItems("products", items);
-    DB.logActivity(`Đổi vị trí món “${p.name}” trên web bán hàng`, 0, "🌐");
-    renderShopSettings();
-  };
-  el.querySelectorAll("[data-prod-up]").forEach((b) => (b.onclick = () => moveProd(b.dataset.prodUp, -1)));
-  el.querySelectorAll("[data-prod-down]").forEach((b) => (b.onclick = () => moveProd(b.dataset.prodDown, 1)));
-}
 
 $("#onlineRefreshBtn").addEventListener("click", () => renderOnlineOrders());
 function openOrderDetail(o) {

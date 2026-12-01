@@ -107,6 +107,13 @@
     if (s.storeName) { const n = $("#shopName"); if (n) n.textContent = s.storeName; }
     if (s.tagline1) { const t = $("#shopTag1"); if (t) t.textContent = s.tagline1; }
     if (s.tagline2) { const t = $("#shopTag2"); if (t) t.textContent = s.tagline2; }
+    if (Array.isArray(s.reviews)) {
+      s.reviews.forEach((r, i) => {
+        if (!r) return;
+        const nm = $("#revName" + i); if (nm && r.name) nm.textContent = r.name;
+        const tx = $("#revText" + i); if (tx && r.text) tx.textContent = "“" + r.text + "”";
+      });
+    }
   }
   async function loadShopSettings() {
     try {

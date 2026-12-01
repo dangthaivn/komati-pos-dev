@@ -197,7 +197,7 @@
           <button id="onlineRefreshBtn" class="btn btn-outline" type="button" title="Tải lại danh sách đơn online">⟳ Làm mới</button>
         </div>
       </div>
-      <p class="muted">Đơn khách đặt trên trang bán hàng (shop). Cân lại số lượng thực tế rồi liên lạc khách qua Zalo trước khi bấm “Hoàn thành đơn” — lúc đó mới trừ kho theo số lượng thực tế.</p>
+      <p class="muted">Đơn khách đặt trên trang bán hàng (shop). Có đơn mới là app kêu chuông báo. Cân lại số lượng thực tế rồi copy tin nhắn chốt đơn gửi Zalo khách (không có Zalo thì gọi điện) — khách đồng ý thì bấm “Chuyển qua POS &amp; In đơn” để in hóa đơn và giao hàng.</p>
       <div class="online-stats" id="onlineStats"></div>
       <div class="online-filters" id="onlineFilters"></div>
       <div id="onlineList"></div>
@@ -264,18 +264,19 @@
         <div class="webshop-preview" id="webshopPreview"></div>
       </div>
 
+      <!-- Đánh giá từ khách hàng -->
+      <div class="card shop-edit-card">
+        <h3>Đánh giá từ khách hàng</h3>
+        <p class="muted">Sửa tên và nội dung 3 ô đánh giá hiển thị trên trang bán hàng.</p>
+        <div id="shopReviewsList"></div>
+        <button id="shopReviewsSaveBtn" class="btn btn-primary" type="button">Lưu đánh giá</button>
+      </div>
+
       <!-- Loại hàng: thứ tự + hiển thị/ẩn -->
       <div class="card shop-edit-card">
         <h3>Loại hàng — thứ tự hiển thị trên web</h3>
         <p class="muted">Bấm ↑ ↓ để đổi vị trí nhóm trên trang bán. Tắt công tắc thì ẩn cả nhóm khỏi web.</p>
         <div id="shopCatList"></div>
-      </div>
-
-      <!-- Mặt hàng trong từng loại: thứ tự -->
-      <div class="card shop-edit-card">
-        <h3>Mặt hàng trong từng loại</h3>
-        <p class="muted">Chỉ mặt hàng còn từ 1 đơn vị trở lên mới lên web (0,92 Kg thì không lên). Bấm ↑ ↓ để đổi vị trí món trong nhóm của nó.</p>
-        <div id="shopProdList"></div>
       </div>
     </section>
 
