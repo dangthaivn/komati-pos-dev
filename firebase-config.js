@@ -7,7 +7,7 @@
  * Bản dev không dùng thông báo đẩy (không có Cloud Function + Scheduler).
  */
 var KOMATI_FIREBASE_CONFIG = {
-  apiKey: "AIzaSyAI5araM5sB2ueci0L2YDnUzfpLF0sBHYM",
+  apiKey: "AIzaSyBOLtHiIwKRc-6UPJ67qg5blDZcolMu7SI",
   authDomain: "komati-dev.firebaseapp.com",
   projectId: "komati-dev",
   storageBucket: "komati-dev.firebasestorage.app",
