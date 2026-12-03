@@ -2,6 +2,7 @@
 let posCart = []; // {productId, name, unit, qty, price, costPrice, discount, unitOptions}
 let posCustomer = null;
 let posOnlineOrderId = null; // đơn online đang chuyển qua POS (saveOrder xong sẽ đánh dấu "đã xác nhận").
+let posCodMethod = "cash"; // COD: shipper trả tiền hàng bằng "cash" (vào két) hay "transfer" (vào ngân hàng)
 let posPayment = "cash"; // cash | transfer | debt | cod (COD: shipper ứng tiền hàng, tự giữ phí ship)
 let posDiscountType = "amount"; // amount (VNĐ) | percent (%)
 // Khách đưa có đang do nhân viên tự nhập số khác với Tổng tiền không.
@@ -19,7 +20,7 @@ let posShipPaid = true;
 let posInvoices = [];
 let posActiveId = null;
 function posBlankInvoice() {
-  return { id: DB.uid("inv"), cart: [], customer: null, payment: "cash", discountType: "amount", discountValue: "0", shipping: "0", paid: "0", paidManual: false, shipPaid: true };
+  return { id: DB.uid("inv"), cart: [], customer: null, payment: "cash", codMethod: "cash", discountType: "amount", discountValue: "0", shipping: "0", paid: "0", paidManual: false, shipPaid: true };
 }
 function posSnapshot() {
   const inv = posInvoices.find((x) => x.id === posActiveId);
@@ -27,6 +28,7 @@ function posSnapshot() {
   inv.cart = posCart;
   inv.customer = posCustomer;
   inv.payment = posPayment;
+  inv.codMethod = posCodMethod;
   inv.discountType = posDiscountType;
   inv.discountValue = $("#posDiscountValue").value;
   inv.shipping = $("#posShipping").value;
@@ -39,6 +41,7 @@ function posApplyInvoice(inv) {
   posCart = inv.cart;
   posCustomer = inv.customer;
   posPayment = inv.payment;
+  posCodMethod = inv.codMethod || "cash";
   posDiscountType = inv.discountType;
   posPaidManual = inv.paidManual;
   posShipPaid = inv.shipPaid;
@@ -52,6 +55,7 @@ function posApplyInvoice(inv) {
   $("#posPaidRow").hidden = !isCash;
   $("#posChangeRow").hidden = !isCash;
   $("#posPaidSuggest").hidden = !isCash;
+  syncCodMethodRow();
   renderPOS();
 }
 function posSwitchTo(inv) { posSnapshot(); posApplyInvoice(inv); }
@@ -157,7 +161,15 @@ function setPosPayment(p) {
   $("#posPaidRow").hidden = !isCash;
   $("#posChangeRow").hidden = !isCash;
   $("#posPaidSuggest").hidden = !isCash;
+  syncCodMethodRow();
   updatePosTotals();
+}
+// Hàng chọn shipper trả bằng tiền mặt hay chuyển khoản: chỉ hiện khi đang
+// chọn COD. Đổi tab hóa đơn thì đồng bộ lại theo hóa đơn đang mở.
+function syncCodMethodRow() {
+  const row = $("#posCodMethodRow");
+  if (row) row.hidden = posPayment !== "cod";
+  $$("#posCodMethod .cod-method-btn").forEach((b) => b.classList.toggle("selected", b.dataset.cod === posCodMethod));
 }
 
 function newOrderCode() {
@@ -210,6 +222,31 @@ function renderPOS() {
   </button>`; }).join("") || `<p class="muted" style="grid-column:1/-1">Không có mặt hàng nào khớp tìm kiếm.</p>`;
   renderPosCart();
 }
+// Nút "Làm mới hàng hóa" ở quầy Bán hàng: tải lại toàn bộ dữ liệu từ
+// Firestore để nhân viên thấy ngay hàng admin vừa nhập mới / đổi giá /
+// đổi nhóm, không cần đăng xuất hay tải lại trang. Hóa đơn đang bán
+// không mất (giỏ hàng nằm trong bộ nhớ riêng, DB.reload chỉ thay dữ
+// liệu hàng hóa). Ô tìm kiếm và nhóm đang chọn được giữ nguyên.
+async function refreshPosProducts() {
+  const btn = $("#posRefreshBtn");
+  const label = btn ? btn.innerHTML : "";
+  if (btn) {
+    // Khóa chiều rộng nút trước khi đổi chữ: chữ "Đang tải…" ngắn hơn
+    // chữ "Làm mới hàng hóa" nên không khóa thì nút sẽ bị thu nhỏ lại.
+    // Nút chỉ mờ đi (disabled) + hiện đồng hồ cát + chữ Đang tải.
+    btn.style.minWidth = btn.offsetWidth + "px";
+    btn.disabled = true;
+    btn.textContent = "⏳ Đang tải…";
+  }
+  try {
+    await DB.reload();
+    renderPOS();
+    notify("Đã cập nhật hàng hóa mới nhất.");
+  } catch (e) {
+    notify("Không tải được dữ liệu mới. Kiểm tra mạng rồi thử lại.");
+  }
+  if (btn) { btn.disabled = false; btn.style.minWidth = ""; btn.innerHTML = label; }
+}
 // Chia số lượng theo từng lô (v63): mỗi dòng hàng ghi nhớ số lượng đã lấy
 // ở từng lô (lotQtys: {lotId: qty}); tổng dòng = tổng các lô. Mặc định lấy
 // ở lô sắp hết hạn trước (FEFO) — đúng kiểu trừ kho hiện tại.
@@ -260,7 +297,7 @@ function allocFEFO(p, it, total) {
   return it.qty;
 }
 // Ô số lượng từng lô dưới dòng hàng: mỗi lô 1 dòng nhỏ — mã lô + HSD +
-// số còn lấy được, kèm ô nhập số lượng lấy ở lô đó (VD: Lô 1 lấy 2,
+// số còn lấy được, kèm ô nhập số lượng lấy ở lô đó (VD: Lô A lấy 2,
 // Lô 2 lấy 1).
 function lotQtyHTML(it, i) {
   if (it.isBundle) return "";
@@ -299,7 +336,7 @@ function renderPosCart() {
     <div class="ln-ctl">
       <span class="qty-group">
         <button class="qty-btn" data-i="${i}" data-d="-1" type="button">−</button>
-        <input class="qty-input" data-qty="${i}" type="number" min="0" step="0.001" value="${fmtQty(it.qty)}">
+        <input class="qty-input" data-qty="${i}" type="number" min="0" step="${compQtyStep(it.unit).step}" value="${fmtQty(it.qty)}">
         <button class="qty-btn" data-i="${i}" data-d="1" type="button">+</button>
       </span>
       <span class="ln-actions">
@@ -369,6 +406,7 @@ $("#posPaidSuggest").addEventListener("click", (e) => {
 });
 $("#posSearch").addEventListener("input", () => renderPOS());
 $("#posCategoryFilter").addEventListener("change", () => renderPOS());
+$("#posRefreshBtn").addEventListener("click", refreshPosProducts);
 $("#posDiscountValue").addEventListener("input", () => {
   if (posDiscountType === "amount") fmtMoneyField($("#posDiscountValue"));
   updatePosTotals();
@@ -390,6 +428,12 @@ $("#posDiscountTypeSeg").addEventListener("click", (e) => {
 $("#posPayBoxes").addEventListener("click", (e) => {
   const b = e.target.closest(".pay-box");
   if (b) setPosPayment(b.dataset.pay);
+});
+$("#posCodMethod").addEventListener("click", (e) => {
+  const b = e.target.closest(".cod-method-btn");
+  if (!b) return;
+  posCodMethod = b.dataset.cod === "transfer" ? "transfer" : "cash";
+  syncCodMethodRow();
 });
 
 // Thêm 1 mặt hàng vào hóa đơn (dùng chung cho chạm vào lưới hàng và quét mã vạch).
@@ -858,7 +902,7 @@ async function saveOrder(printAfter) {
       }
       return base;
     }),
-    discountValue: t.disc, shipping: t.ship, payment, paid,
+    discountValue: t.disc, shipping: t.ship, payment, codMethod: payment === "cod" ? posCodMethod : null, paid,
     status: "completed", createdBy: Auth.me().username, createdByRole: Auth.me().role,
   };
   // Trừ kho + cập nhật công nợ / tổng mua (trừ theo lô hết hạn trước).
@@ -898,8 +942,11 @@ async function saveOrder(printAfter) {
     await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "transfer", amount: t.total, person: order.customerName, note: `Bán hàng ${order.code} (Chuyển khoản)`, orderId: order.id });
   }
   if (payment === "cod") {
-    // COD: shipper ứng tiền hàng, tự giữ phí ship — két chỉ nhận tiền hàng.
-    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "cash", amount: t.total - t.ship, person: order.customerName, note: `Bán hàng ${order.code} (COD)`, orderId: order.id });
+    // COD: shipper ứng tiền hàng, tự giữ phí ship — cửa hàng chỉ nhận tiền hàng.
+    // Shipper trả bằng tiền mặt thì tiền vào két; trả bằng chuyển khoản thì
+    // tiền vào ngân hàng (ghi sai là két thừa / ngân hàng thiếu).
+    const cm = posCodMethod === "transfer" ? "transfer" : "cash";
+    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: cm, amount: t.total - t.ship, person: order.customerName, note: `Bán hàng ${order.code} (COD${cm === "transfer" ? " - Chuyển khoản" : ""})`, orderId: order.id });
   }
   // Phí ship thu hộ / chi hộ: đơn có ship và không phải COD thì cửa hàng
   // trả shipper bằng tiền mặt ngay lúc giao. Ô tích "Đã trả shipper"

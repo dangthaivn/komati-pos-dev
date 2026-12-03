@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v121-dev";
+const APP_VERSION = "v122-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -345,10 +345,19 @@ function orderStats(order) {
   return { revenue, cogs, goods, ship, profit: goods - cogs };
 }
 // Tiền mặt thực nhận của 1 đơn: đơn COD thì shipper đã giữ phí ship nên
-// két chỉ nhận tiền hàng; các đơn khác két/bank nhận đủ tổng tiền.
-function cashInOf(o) { const s = orderStats(o); return o.payment === "cod" ? s.goods : s.revenue; }
+// két chỉ nhận tiền hàng; đơn COD mà shipper trả bằng chuyển khoản thì két
+// nhận 0 (tiền hàng vào ngân hàng, xem transferInOf); các đơn khác két/bank
+// nhận đủ tổng tiền.
+function cashInOf(o) { const s = orderStats(o); if (o.payment === "cod") return o.codMethod === "transfer" ? 0 : s.goods; return s.revenue; }
+// Tiền vào ngân hàng theo đơn: đơn Chuyển khoản nhận đủ tổng; đơn COD mà
+// shipper trả bằng chuyển khoản thì ngân hàng chỉ nhận tiền hàng (shipper
+// giữ phí ship). Đơn COD trả tiền mặt thì 0 (tiền vào két, xem cashInOf).
+function transferInOf(o) { const s = orderStats(o); if (o.payment === "transfer") return s.revenue; if (o.payment === "cod" && o.codMethod === "transfer") return s.goods; return 0; }
 // Nhãn hình thức thanh toán (dùng ở danh sách đơn, chi tiết đơn, hóa đơn in).
 const payLabel = (p) => p === "cash" ? "Tiền mặt" : p === "transfer" ? "Chuyển khoản" : p === "cod" ? "COD" : "Ghi nợ";
+// Nhãn hình thức thanh toán của 1 đơn (dùng ở chi tiết đơn, hóa đơn in):
+// COD thì ghi rõ shipper trả bằng tiền mặt hay chuyển khoản.
+const payLabelOrder = (o) => o.payment === "cod" && o.codMethod === "transfer" ? "COD (Chuyển khoản)" : payLabel(o.payment);
 function renderDashboard() {
   const db = DB.get();
   const kind = $("#periodSelect").value;
@@ -463,18 +472,28 @@ function checkExpiry() {
     // Báo cả 2 nhóm: đã hết hạn trước, sắp hết hạn sau.
     const expired = list.filter((p) => p.daysLeft < 0);
     const soon = list.filter((p) => p.daysLeft >= 0);
-    const title = expired.length && soon.length
-      ? `${expired.length} mặt hàng ĐÃ HẾT HẠN · ${soon.length} mặt hàng sắp hết hạn sử dụng (còn ≤ 30 ngày)`
-      : expired.length
-        ? `${expired.length} mặt hàng ĐÃ HẾT HẠN`
-        : `${soon.length} mặt hàng sắp hết hạn sử dụng (còn ≤ 30 ngày)`;
-    const item = (p) => `${esc(p.name)} — ${expiryLabel(p.daysLeft)} (tồn ${DB.roundQty(p.stock)} ${esc(p.unit)})`;
+    const tail = soon.length ? "Vui lòng thanh lý trước hạn." : "Vui lòng kiểm tra và xử lý sớm.";
+    // Máy tính: mỗi mặt hàng 1 dòng cho đỡ rối, hiện đủ thông tin
+    // (tên — trạng thái — tồn kho), nhóm ĐÃ HẾT HẠN trước, SẮP HẾT HẠN sau.
+    const item = (p) => `<div class="expiry-item">${esc(p.name)} — ${expiryLabel(p.daysLeft)} (tồn ${DB.roundQty(p.stock)} ${esc(p.unit)})</div>`;
+    const detailParts = [];
+    if (expired.length) {
+      detailParts.push(`<b>ĐÃ HẾT HẠN (${expired.length} mặt hàng):</b>`);
+      expired.forEach((p) => detailParts.push(item(p)));
+    }
+    if (soon.length) {
+      detailParts.push(`<b>Sắp hết hạn (${soon.length} mặt hàng, còn ≤ 30 ngày):</b>`);
+      soon.forEach((p) => detailParts.push(item(p)));
+    }
+    detailParts.push(`<div class="expiry-tail">${tail}</div>`);
+    // Điện thoại: giao diện nhỏ nên gom lại tối giản, mỗi loại 1 dòng,
+    // chỉ tên mặt hàng (v93). Bản chi tiết được ẩn bằng CSS.
+    const compactParts = [];
+    if (expired.length) compactParts.push(`<div>⚠️ ĐÃ HẾT HẠN: ${expired.map((p) => esc(p.name)).join(", ")}</div>`);
+    if (soon.length) compactParts.push(`<div>${expired.length ? "" : "⚠️ "}SẮP HẾT HẠN: ${soon.map((p) => esc(p.name)).join(", ")}</div>`);
     box.hidden = false;
-    // Điện thoại: chỉ hiện tên + trạng thái + tồn kho — phần đếm nhóm và
-    // câu nhắc cuối được ẩn bằng CSS (v67), khung/màu/chữ giữ nguyên.
-    box.innerHTML = `⚠️ <span class="expiry-lead"><b>${title}:</b> </span>` +
-      [...expired, ...soon].map(item).join("; ") +
-      `<span class="expiry-tail">${soon.length ? ". Vui lòng thanh lý trước hạn." : ". Vui lòng kiểm tra và xử lý sớm."}</span>`;
+    box.innerHTML = `<div class="expiry-detail">⚠️ ${detailParts.join("")}</div>` +
+      `<div class="expiry-compact">${compactParts.join("")}</div>`;
   } else box.hidden = true;
 }
 // ---- Bảng thông báo khi bấm chuông (v66) ----
@@ -582,7 +601,7 @@ function renderProducts() {
       <td class="num">${p.isBundle ? `<span class="badge badge-blue">Combo</span>` : `${DB.roundQty(p.stock)} ${esc(p.unit)}`}</td>
       <td>${p.expiryDate ? `<span class="badge ${isExp ? (isExp.daysLeft < 0 ? "badge-red" : "badge-amber") : "badge-green"}">${dLabel(p.expiryDate)}${isExp ? " · " + expiryLabel(isExp.daysLeft) : ""}</span>` : `<span class="muted">—</span>`}</td>
       <td style="white-space:nowrap">
-        ${p.isBundle ? "" : `<button class="link-btn" data-act="stockin" data-id="${p.id}" type="button">Nhập hàng</button>`}
+        ${p.isBundle ? "" : `<button class="link-btn" data-act="stockin" data-id="${p.id}" type="button">Nhập hàng nhanh</button>`}
         <button class="link-btn" data-act="edit" data-id="${p.id}" type="button">Sửa</button>
         <button class="link-btn" data-act="del" data-id="${p.id}" type="button" style="color:var(--red)">Xóa</button>
       </td></tr>`;
@@ -691,7 +710,7 @@ function productFormHTML(p) {
     </div>
     <div class="form-row">
       <label>Đơn vị tính cơ bản<input name="unit" type="text" required value="${esc(p?.unit || "Cái")}"></label>
-      <label>Tồn kho hiện tại<input name="stock" type="number" min="0" step="0.01" value="${p?.stock ?? 0}"></label>
+      <label>Tồn kho hiện tại<input name="stock" type="number" min="0" step="${compQtyStep(p?.unit || "Cái").step}" value="${p?.stock ?? 0}"></label>
     </div>
     <div class="units-box">
       <label style="font-weight:700">Đơn vị tính phụ</label>
@@ -706,9 +725,9 @@ function productFormHTML(p) {
       <table class="tbl" style="min-width:0"><thead><tr><th>Mã lô</th><th>Hạn sử dụng</th><th class="num">Số lượng</th><th></th></tr></thead>
       <tbody id="pfLots"></tbody></table>
       <div class="form-row" style="margin-top:8px">
-        <label>Mã lô mới<input id="pfLotCode" type="text" placeholder="VD: Lô 26/12"></label>
+        <label>Mã lô mới<input id="pfLotCode" type="text" placeholder="VD: Lô A"></label>
         <label>HSD<input id="pfLotExp" type="date"></label>
-        <label>Số lượng<input id="pfLotQty" type="number" min="0" step="0.01"></label>
+        <label>Số lượng<input id="pfLotQty" type="number" min="0" step="${compQtyStep(p?.unit || "Cái").step}"></label>
       </div>
       <button type="button" class="btn btn-outline btn-sm" id="pfAddLot">＋ Thêm lô</button>
       <p class="muted" id="pfLotTotal" style="margin:8px 0 0"></p>
@@ -787,6 +806,19 @@ function openProductForm(p) {
   }
   hasLotsBox.addEventListener("change", syncLotsUI);
   syncLotsUI();
+  // Đổi đơn vị tính cơ bản thì bước nhảy của ô Tồn kho và ô Số lượng lô
+  // đổi theo: hàng cân (Kg) từng 0.1, hàng đếm (Hộp, Lon...) từng 1.
+  // Min vẫn là 0 (0 là thấp nhất, không về âm được).
+  const unitInput = card.querySelector('[name="unit"]');
+  function syncQtySteps() {
+    const s = compQtyStep(unitVal()).step;
+    const st = card.querySelector('[name="stock"]');
+    if (st) st.step = s;
+    const lq = card.querySelector("#pfLotQty");
+    if (lq) lq.step = s;
+    card.querySelectorAll(".pu-factor").forEach((inp) => { inp.step = s; });
+  }
+  if (unitInput) unitInput.addEventListener("input", syncQtySteps);
   // --- Đơn vị tính phụ: 3 ô Tên gọi / Số lượng / Số tiền (tiền tự nhân) ---
   let formUnits = (p?.units || []).map((u) => ({ ...u }));
   const basePrice = () => readMoneyField(card.querySelector('[name="price"]'));
@@ -794,7 +826,7 @@ function openProductForm(p) {
     const baseUnit = unitVal();
     $("#pfUnits", card).innerHTML = formUnits.map((u, i) => `<div class="unit-row">
       <input type="text" class="pu-name" data-i="${i}" placeholder="Tên gọi (VD: Thùng)" value="${esc(u.name)}">
-      <span class="unit-qty-wrap"><input type="number" class="pu-factor" data-i="${i}" min="0" step="0.01" placeholder="SL" value="${u.factor ?? ""}"><span class="unit-label">${esc(baseUnit)}</span></span>
+      <span class="unit-qty-wrap"><input type="number" class="pu-factor" data-i="${i}" min="0" step="${compQtyStep(baseUnit).step}" placeholder="SL" value="${u.factor ?? ""}"><span class="unit-label">${esc(baseUnit)}</span></span>
       <input type="text" class="pu-price" data-i="${i}" readonly value="${fmt(Math.round((basePrice() || 0) * (parseFloat(u.factor) || 0)))}">
       <button type="button" class="btn btn-ghost btn-sm" data-unitrm="${i}" style="color:var(--red)">✕</button>
     </div>`).join("") || `<p class="muted">Chưa có đơn vị phụ.</p>`;
@@ -879,7 +911,7 @@ function openProductForm(p) {
     const code = $("#pfLotCode", card).value.trim();
     const exp = $("#pfLotExp", card).value || null;
     const qty = parseFloat($("#pfLotQty", card).value) || 0;
-    if (!code) { notify("Nhập mã lô (VD: Lô 26/12)."); return; }
+    if (!code) { notify("Nhập mã lô (VD: Lô A)."); return; }
     if (qty <= 0) { notify("Nhập số lượng lô lớn hơn 0."); return; }
     formLots.push({ id: DB.uid("lo"), code, expiryDate: exp, qty });
     $("#pfLotCode", card).value = ""; $("#pfLotExp", card).value = ""; $("#pfLotQty", card).value = "";
@@ -947,6 +979,16 @@ function openProductForm(p) {
     }
     const dup = findProductByCode(db, code, p?.id);
     if (dup) { showCodeDup(); notify("Mã hàng này đã tồn tại. Mở mặt hàng đã lưu để sửa thay vì tạo mới."); return; }
+    // Chặn lưu khi lô đang nhập dở mà thiếu số lượng: đã gõ mã lô hoặc HSD
+    // nhưng chưa nhập số lượng thì lô không lưu được (nút Thêm lô và tính
+    // năng tự thêm lô khi lưu đều yêu cầu số lượng > 0) — báo để nhập đủ
+    // số lượng rồi bấm Lưu, thay vì lưu mất lô mà không hay.
+    if (fd.get("isBundle") !== "on" && hasLotsBox.checked) {
+      const pendCode = $("#pfLotCode", card).value.trim();
+      const pendExp = $("#pfLotExp", card).value || "";
+      const pendQty = parseFloat($("#pfLotQty", card).value) || 0;
+      if ((pendCode || pendExp) && pendQty <= 0) { notify("Chưa thêm số lượng lô."); return; }
+    }
     pfSaving = true;
     const saveBtn = card.querySelector('#productForm button[type="submit"]');
     const cancelBtn = $("#pfCancel", card);
@@ -957,6 +999,19 @@ function openProductForm(p) {
       const isBundle = fd.get("isBundle") === "on";
       let categoryId = fd.get("categoryId");
       if (isBundle) { const cat = await ensureComboCategory(); categoryId = cat.id; }
+      // Tự thêm lô đang nhập dở (đã gõ mã lô + HSD + số lượng mà chưa bấm
+      // "＋ Thêm lô") để không mất hạn sử dụng khi bấm Lưu. Hay gặp khi
+      // tạo hàng mới: gõ HSD xong bấm Lưu luôn mà quên bấm Thêm lô thì
+      // lô chưa vào danh sách nên HSD bị mất, vào lại không thấy HSD và
+      // cũng không báo ngày cận date.
+      if (!isBundle && hasLotsBox.checked) {
+        const pendCode = $("#pfLotCode", card).value.trim();
+        const pendExp = $("#pfLotExp", card).value || null;
+        const pendQty = parseFloat($("#pfLotQty", card).value) || 0;
+        if (pendCode && pendQty > 0) {
+          formLots.push({ id: DB.uid("lo"), code: pendCode, expiryDate: pendExp, qty: pendQty });
+        }
+      }
       // Tắt ô tích "Lô hàng & HSD" thì lưu không còn lô nào (hết theo dõi
       // hạn sử dụng); tồn kho giữ nguyên số ở ô "Tồn kho hiện tại".
       const lots = (isBundle || !hasLotsBox.checked) ? [] : formLots.map((l) => ({ ...l }));
@@ -1000,45 +1055,100 @@ function openProductForm(p) {
 $("#addProductBtn").addEventListener("click", () => openProductForm(null));
 
 function openStockIn(p) {
-  const card = openModal(`<h3>Nhập hàng — ${esc(p.name)}</h3>
+  const hasLots = Array.isArray(p.lots) && p.lots.length > 0;
+  // Nhập hàng nhanh nhiều lô: mỗi dòng là 1 lô mới (mã lô + số lượng + HSD).
+  // Gõ trùng mã lô đã có thì cộng dồn vào lô đó (siApplyStockIn xử lý);
+  // để trống mã thì tự sinh "Lô A". Nút "＋ Thêm lô" thêm 1 dòng lô mới.
+  const lotRowHTML = () => `<div class="si-lot-row">
+    <label>Mã lô<input type="text" class="si-lot-code" placeholder="Để trống = tự sinh (Lô A…)"></label>
+    <label>Số lượng<input type="number" class="si-lot-qty" min="0" step="${compQtyStep(p.unit).step}"></label>
+    <label>Hạn sử dụng<input type="date" class="si-lot-exp"></label>
+    <button type="button" class="btn btn-ghost btn-sm si-lot-rm" style="color:var(--red)" title="Bỏ lô này">✕</button>
+  </div>`;
+  const card = openModal(`<h3>Nhập hàng nhanh — ${esc(p.name)}</h3>
     <form id="stockInForm" novalidate>
-      <label>Số lượng nhập (${esc(p.unit)})<input name="qty" type="number" min="0" step="${compQtyStep(p.unit).step}" required></label>
+      ${hasLots ? `<div style="margin-bottom:10px"><label style="font-weight:700">Lô đang có</label>
+      <table class="tbl" style="min-width:0;margin-top:4px"><thead><tr><th>Mã lô</th><th>Hạn sử dụng</th><th class="num">Tồn</th></tr></thead>
+      <tbody>${p.lots.map((l) => `<tr><td>${esc(l.code)}</td><td>${l.expiryDate ? dLabel(l.expiryDate) : "—"}</td><td class="num">${DB.roundQty(l.qty)} ${esc(p.unit)}</td></tr>`).join("")}</tbody></table></div>` : ""}
       <label>Giá nhập mỗi ${esc(p.unit)}<input name="cost" type="text" inputmode="numeric" value="${fmt(p.costPrice || 0)}"></label>
-      <label>Hạn sử dụng<input name="expiry" type="date"></label>
-      <label>Ghi chú<input name="note" type="text" placeholder="VD: Nhập từ nhà cung cấp…"></label>
+      <label style="font-weight:700;margin-top:8px">Lô nhập mới</label>
+      <div id="siLotRows">${lotRowHTML()}</div>
+      <button type="button" class="btn btn-outline btn-sm" id="siAddLot" style="margin-top:2px">＋ Thêm lô</button>
+      <label style="margin-top:8px">Ghi chú<input name="note" type="text" placeholder="VD: Nhập từ nhà cung cấp…"></label>
       <p class="muted">Chỉ tăng tồn kho và ghi nhận giá nhập, hạn sử dụng — không ghi phiếu chi vào Sổ quỹ.</p>
       <div class="modal-actions"><button type="button" class="btn btn-outline" id="siCancel">Hủy</button>
       <button type="submit" class="btn btn-primary">Nhập kho</button></div>
     </form>`);
   $("#siCancel", card).onclick = () => closeModal();
   card.querySelector('[name="cost"]').addEventListener("input", (e) => fmtMoneyField(e.target));
+  $("#siAddLot", card).onclick = () => {
+    $("#siLotRows", card).insertAdjacentHTML("beforeend", lotRowHTML());
+    const rows = card.querySelectorAll(".si-lot-row");
+    const last = rows[rows.length - 1];
+    const qtyInp = last.querySelector(".si-lot-qty");
+    if (qtyInp) qtyInp.focus();
+  };
+  $("#siLotRows", card).addEventListener("click", (e) => {
+    const rm = e.target.closest(".si-lot-rm");
+    if (!rm) return;
+    const rows = card.querySelectorAll(".si-lot-row");
+    if (rows.length <= 1) { notify("Phiếu nhập cần ít nhất 1 lô."); return; }
+    rm.closest(".si-lot-row").remove();
+  });
   $("#stockInForm", card).onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const qty = parseFloat(fd.get("qty")), cost = readMoneyField(card.querySelector('[name="cost"]'));
-    // Form có novalidate (để gõ số lẻ tùy ý như 1,02 dù bước nhảy là 0,1)
-    // nên kiểm tra số lượng bằng tay ở đây.
-    if (!(qty > 0)) { notify("Nhập số lượng lớn hơn 0."); return; }
-    const expiry = fd.get("expiry") || null;
-    const lotCode = siApplyStockIn(p, qty, expiry);
+    const cost = readMoneyField(card.querySelector('[name="cost"]'));
+    const note = fd.get("note") || "";
+    // Đọc từng dòng lô từ form (không giữ state riêng để khỏi lệch).
+    const rows = [...card.querySelectorAll(".si-lot-row")].map((row) => ({
+      code: row.querySelector(".si-lot-code").value.trim(),
+      qty: parseFloat(row.querySelector(".si-lot-qty").value) || 0,
+      expiry: row.querySelector(".si-lot-exp").value || null,
+    }));
+    // Dòng trống hoàn toàn thì bỏ qua; dòng đã gõ mã/HSD mà thiếu số lượng
+    // thì chặn lại để nhập đủ (lô không có số lượng thì không lưu được).
+    const usable = [];
+    for (const r of rows) {
+      if (!r.code && !r.expiry && !(r.qty > 0)) continue;
+      if (!(r.qty > 0)) { notify("Nhập số lượng lô."); return; }
+      usable.push(r);
+    }
+    if (!usable.length) { notify("Nhập số lượng lớn hơn 0."); return; }
+    let totalQty = 0;
+    for (const r of usable) {
+      const lotCode = siApplyStockIn(p, r.qty, r.expiry, r.code || null);
+      totalQty += r.qty;
+      await DB.put("stockIns", { id: DB.uid("si"), productId: p.id, name: p.name, qty: r.qty, cost, lotCode: lotCode || "", expiryDate: r.expiry, date: todayStr(), time: new Date().toISOString(), note });
+    }
     await DB.put("products", p);
-    await DB.put("stockIns", { id: DB.uid("si"), productId: p.id, name: p.name, qty, cost, lotCode: lotCode || "", expiryDate: expiry, date: todayStr(), time: new Date().toISOString(), note: fd.get("note") || "" });
-    DB.logActivity(`Nhập kho ${qty} ${p.unit} ${p.name}`, qty * cost, "📥");
+    DB.logActivity(`Nhập kho ${totalQty} ${p.unit} ${p.name}`, totalQty * cost, "📥");
     closeModal(); renderProducts();
   };
 }
 
-// Mã lô tự sinh tiếp theo, tránh trùng mã lô nhân viên đã gõ tay.
+// Chữ cái cho mã lô tự sinh: 1 -> A, 2 -> B, ..., 26 -> Z, 27 -> AA, 28 -> AB...
+function lotLetter(n) {
+  let s = "";
+  while (n > 0) {
+    const r = (n - 1) % 26;
+    s = String.fromCharCode(65 + r) + s;
+    n = Math.floor((n - 1) / 26);
+  }
+  return s;
+}
+
+// Mã lô tự sinh tiếp theo (Lô A, Lô B, ...), tránh trùng mã lô nhân viên đã gõ tay.
 function nextLotCode(p) {
   let n = p.lots.length + 1;
-  while (p.lots.some((l) => String(l.code || "").trim().toLowerCase() === ("lô " + n).toLowerCase())) n++;
-  return "Lô " + n;
+  while (p.lots.some((l) => String(l.code || "").trim().toLowerCase() === ("lô " + lotLetter(n)).toLowerCase())) n++;
+  return "Lô " + lotLetter(n);
 }
 
 // Nhập kho 1 dòng: tăng tồn; nếu có HSD thì ghi vào lô mới (hàng quản lý
 // theo lô) hoặc thẳng vào mặt hàng (hàng không có lô). Tồn kho và HSD của
 // mặt hàng có lô luôn được tính lại từ các lô qua DB.recalcStock.
-// lotCode: mã lô nhân viên gõ (trống = tự sinh "Lô N"); gõ trùng mã lô đã
+// lotCode: mã lô nhân viên gõ (trống = tự sinh "Lô A"); gõ trùng mã lô đã
 // có thì cộng dồn vào lô đó thay vì tạo lô trùng mã. Trả về mã lô đã dùng
 // ("" khi hàng không quản lý theo lô).
 function siApplyStockIn(p, qty, expiryDate, lotCode) {
@@ -1071,7 +1181,7 @@ function siApplyStockIn(p, qty, expiryDate, lotCode) {
   // trong 1 lô không HSD riêng để không mất số lượng.
   const code = String(lotCode || "").trim();
   if (expiryDate || code) {
-    const newLot = { id: DB.uid("lo"), code: code || "Lô 1", expiryDate: expiryDate || null, qty };
+    const newLot = { id: DB.uid("lo"), code: code || "Lô A", expiryDate: expiryDate || null, qty };
     const lots = [newLot];
     const oldStock = p.stock || 0;
     if (oldStock > 0) lots.push({ id: DB.uid("lo"), code: nextLotCode({ lots }), expiryDate: null, qty: oldStock });
@@ -1656,7 +1766,7 @@ function renderOrders() {
       <td>${dLabel(o.date)} ${new Date(o.time).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</td>
       <td>${esc(o.customerName || "Khách lẻ")}</td>
       <td class="num">${fmt(s.revenue)}đ</td>
-      <td>${payLabel(o.payment)}</td>
+      <td>${payLabelOrder(o)}</td>
       <td>${badge}</td>
       <td style="white-space:nowrap"><button class="link-btn" data-act="view" data-id="${o.id}" type="button">Xem</button>
       ${o.status === "completed" && !staff ? `<button class="link-btn" data-act="return" data-id="${o.id}" type="button" style="color:var(--amber)">Hủy/Trả hàng</button>` : ""}</td></tr>`;
@@ -1678,6 +1788,22 @@ async function refreshOrders() {
   if (btn) { btn.disabled = false; btn.textContent = "⟳ Làm mới"; }
 }
 $("#refreshOrdersBtn").addEventListener("click", refreshOrders);
+// Tải lại khách hàng từ Firestore (khách vừa mua ghi nợ ở máy khác không
+// tự hiện lên máy này vì app chỉ tải dữ liệu 1 lần lúc đăng nhập — giống
+// nút Làm mới ở tab Đơn hàng và nút Làm mới hàng hóa ở quầy Bán hàng).
+async function refreshCustomers() {
+  const btn = $("#refreshCustomersBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang tải…"; }
+  try {
+    await DB.reload();
+    renderCustomers();
+    notify("Đã cập nhật danh sách khách hàng.");
+  } catch (e) {
+    notify("Không tải được dữ liệu mới. Kiểm tra mạng rồi thử lại.");
+  }
+  if (btn) { btn.disabled = false; btn.textContent = "⟳ Tải lại"; }
+}
+$("#refreshCustomersBtn").addEventListener("click", refreshCustomers);
 // Kéo xuống để làm mới ở tab Đơn hàng (điện thoại): đang ở đầu trang, kéo
 // xuống quá 70px rồi thả ra thì tải lại danh sách như nút Làm mới.
 let ptrStartY = null, ptrPull = 0;
@@ -2541,7 +2667,7 @@ function openOrderDetail(o) {
   const s = orderStats(o);
   const staff = isStaffUser();
   const card = openModal(`<h3>Hóa đơn ${esc(o.code)}</h3>
-    <p class="muted">${dLabel(o.date)} · ${esc(o.customerName || "Khách lẻ")} · ${payLabel(o.payment)} · ${o.status === "completed" ? "Hoàn thành" : o.status === "returned" ? "Đã trả hàng" : "Đã hủy"}</p>
+    <p class="muted">${dLabel(o.date)} · ${esc(o.customerName || "Khách lẻ")} · ${payLabelOrder(o)} · ${o.status === "completed" ? "Hoàn thành" : o.status === "returned" ? "Đã trả hàng" : "Đã hủy"}</p>
     <table class="tbl" style="min-width:0"><thead><tr><th>Sản phẩm</th><th class="num">SL</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th></tr></thead>
     <tbody>${o.items.map((it) => `<tr><td>${esc(it.name)}${it.lots && it.lots.length ? `<br><span class="psub">${it.lots.map((l) => `Lô ${esc(l.lotCode)}${l.lotExpiry ? ` · HSD ${fmtHSD(l.lotExpiry)}` : ""} × ${fmtQty(l.qty)}`).join("; ")}</span>` : (it.lotCode ? `<br><span class="psub">Lô ${esc(it.lotCode)}${it.lotExpiry ? ` · HSD ${fmtHSD(it.lotExpiry)}` : ""}</span>` : "")}${it.discount ? `<br><span class="psub">Giảm ${fmt(it.discount)}đ</span>` : ""}${it.isBundle && (it.components || []).length ? `<br>${it.components.map((c) => `<span class="psub">↳ ${esc(c.name)} — ${fmtQty(c.qty)} ${esc(c.unit)}</span>`).join("<br>")}` : ""}</td><td class="num">${it.qty} ${esc(it.unit)}</td><td class="num">${fmt(it.price)}</td><td class="num">${fmt(it.price * it.qty - (it.discount || 0))}</td></tr>`).join("")}</tbody></table>
     <div class="pos-summary" style="margin-top:12px">
@@ -2557,6 +2683,10 @@ function openOrderDetail(o) {
           <option value="transfer" ${o.payment === "transfer" ? "selected" : ""}>Chuyển khoản</option>
           <option value="debt" ${o.payment === "debt" ? "selected" : ""}>Ghi nợ</option>
           <option value="cod" ${o.payment === "cod" ? "selected" : ""}>COD</option>
+        </select>
+        <select id="odCodMethod" style="flex:1;min-width:0;${o.payment === "cod" ? "" : "display:none"}">
+          <option value="cash" ${o.codMethod !== "transfer" ? "selected" : ""}>Shipper trả tiền mặt</option>
+          <option value="transfer" ${o.codMethod === "transfer" ? "selected" : ""}>Shipper trả chuyển khoản</option>
         </select>
         <button class="btn btn-outline" id="odPayChange" type="button" style="white-space:nowrap">Đổi thanh toán</button>
       </div>
@@ -2575,25 +2705,30 @@ function openOrderDetail(o) {
       await returnOrder(o); closeModal(); renderOrders();
     }
   };
+  const paySel = $("#odPaySel", card);
+  const codMethodSel = $("#odCodMethod", card);
+  if (paySel && codMethodSel) paySel.addEventListener("change", () => { codMethodSel.style.display = paySel.value === "cod" ? "" : "none"; });
   const payChangeBtn = $("#odPayChange", card);
   if (payChangeBtn) payChangeBtn.onclick = async () => {
     const newPay = $("#odPaySel", card).value;
-    if (newPay === o.payment) { notify("Phương thức thanh toán không đổi."); return; }
+    const newCodMethod = newPay === "cod" ? ($("#odCodMethod", card) ? $("#odCodMethod", card).value : "cash") : null;
+    if (newPay === o.payment && !(newPay === "cod" && newCodMethod !== (o.codMethod || "cash"))) { notify("Phương thức thanh toán không đổi."); return; }
     const s2 = orderStats(o);
     const fx = [];
     if (newPay === "cash") fx.push(`két nhận ${fmt(s2.revenue)}đ tiền mặt`);
     else if (newPay === "transfer") fx.push(`ngân hàng nhận ${fmt(s2.revenue)}đ chuyển khoản`);
-    else if (newPay === "cod") fx.push(`két chỉ nhận tiền hàng ${fmt(s2.goods)}đ (shipper giữ phí ship ${fmt(s2.ship)}đ)`);
+    else if (newPay === "cod") fx.push(newCodMethod === "transfer" ? `ngân hàng nhận tiền hàng ${fmt(s2.goods)}đ (shipper giữ phí ship ${fmt(s2.ship)}đ)` : `két chỉ nhận tiền hàng ${fmt(s2.goods)}đ (shipper giữ phí ship ${fmt(s2.ship)}đ)`);
     else fx.push(`khách nợ thêm ${fmt(s2.revenue)}đ`);
     if (o.payment === "debt" && newPay !== "debt") fx.push(`công nợ khách giảm ${fmt(s2.revenue)}đ`);
     if (o.payment !== "debt" && newPay === "debt") fx.push(`công nợ khách tăng ${fmt(s2.revenue)}đ`);
     const shipEntry = DB.get().cashEntries.find((x) => x.orderId === o.id && x.category === "Chi hộ phí ship");
     if (newPay === "cod" && shipEntry) fx.push(`xóa phiếu chi hộ phí ship ${fmt(s2.ship)}đ`);
     if (o.payment === "cod" && newPay !== "cod" && s2.ship > 0 && !shipEntry) fx.push(`tạo phiếu chi hộ phí ship ${fmt(s2.ship)}đ`);
-    if (await confirmBox("Đổi phương thức thanh toán", `Đổi thanh toán hóa đơn ${o.code} từ ${payLabel(o.payment)} sang ${payLabel(newPay)}? Sổ quỹ và công nợ sẽ cập nhật: ${fx.join("; ")}.`, "Đổi thanh toán", "btn-primary")) {
-      await changeOrderPayment(o, newPay);
+    const newLabel = newPay === "cod" && newCodMethod === "transfer" ? "COD (Chuyển khoản)" : payLabel(newPay);
+    if (await confirmBox("Đổi phương thức thanh toán", `Đổi thanh toán hóa đơn ${o.code} từ ${payLabelOrder(o)} sang ${newLabel}? Sổ quỹ và công nợ sẽ cập nhật: ${fx.join("; ")}.`, "Đổi thanh toán", "btn-primary")) {
+      await changeOrderPayment(o, newPay, newCodMethod);
       closeModal(); renderOrders(); renderCashbook();
-      notify(`Đã đổi thanh toán hóa đơn ${o.code} sang ${payLabel(newPay)}. Sổ quỹ và công nợ đã cập nhật.`);
+      notify(`Đã đổi thanh toán hóa đơn ${o.code} sang ${newLabel}. Sổ quỹ và công nợ đã cập nhật.`);
     }
   };
 }
@@ -2626,8 +2761,10 @@ async function reverseOrderEffects(o) {
     // COD: shipper đã ứng tiền hàng và giữ phí ship — hủy/trả thì chỉ
     // hoàn tiền hàng (khách không nhận hàng thì tiền về tay shipper,
     // khách trả lại hàng thì tiền về tay khách; số tiền hoàn đúng bằng
-    // số tiền hàng đã nhận nên két luôn khớp).
-    await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Hoàn tiền trả hàng", amount: s.goods, person: o.customerName || "Khách lẻ", note: `Hoàn tiền hàng ${o.code} (COD)`, orderId: o.id });
+    // số tiền hàng đã nhận nên két luôn khớp). Shipper ứng bằng chuyển
+    // khoản thì hoàn từ ngân hàng, ứng tiền mặt thì hoàn từ két.
+    const rm = o.codMethod === "transfer" ? "transfer" : "cash";
+    await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Hoàn tiền trả hàng", method: rm, amount: s.goods, person: o.customerName || "Khách lẻ", note: `Hoàn tiền hàng ${o.code} (COD${rm === "transfer" ? " - Chuyển khoản" : ""})`, orderId: o.id });
   } else if (o.payment === "cash" || o.payment === "transfer") {
     await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Hoàn tiền trả hàng", amount: s.revenue, person: o.customerName || "Khách lẻ", note: `Hoàn tiền hóa đơn ${o.code}`, orderId: o.id });
   } else if (o.payment === "debt" && o.customerId) {
@@ -2646,11 +2783,14 @@ async function reverseOrderEffects(o) {
    - Chi hộ phí ship: sang COD thì xóa phiếu chi hộ (shipper giữ phí
      ship); từ COD sang phương thức khác mà có ship thì tạo phiếu chi hộ
      (cửa hàng trả shipper). */
-async function changeOrderPayment(o, newPay) {
+async function changeOrderPayment(o, newPay, codMethod) {
   const db = DB.get();
   const s = orderStats(o);
   const oldPay = o.payment;
-  if (oldPay === newPay) return;
+  const oldLabel = payLabelOrder(o);
+  // Cùng phương thức thì không đổi, trừ khi vẫn là COD mà đổi cách shipper
+  // trả (tiền mặt ↔ chuyển khoản) — khi đó vẫn phải ghi lại phiếu bán hàng.
+  if (oldPay === newPay && !(newPay === "cod" && (codMethod || "cash") !== (o.codMethod || "cash"))) return;
   const oldSales = db.cashEntries.filter((x) => x.orderId === o.id && (x.category === "Bán hàng" || x.category === "Bán hàng ghi nợ"));
   for (const e of oldSales) await DB.remove("cashEntries", e.id);
   if (o.customerId) {
@@ -2672,13 +2812,18 @@ async function changeOrderPayment(o, newPay) {
   } else if (newPay === "transfer") {
     await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "transfer", amount: s.revenue, person: o.customerName, note: `Bán hàng ${o.code} (Chuyển khoản)`, orderId: o.id });
   } else if (newPay === "cod") {
-    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "cash", amount: s.goods, person: o.customerName, note: `Bán hàng ${o.code} (COD)`, orderId: o.id });
+    // Đổi sang COD: shipper trả tiền hàng bằng tiền mặt (vào két) hay chuyển
+    // khoản (vào ngân hàng) thì ghi đúng chỗ đó.
+    const cm = codMethod === "transfer" ? "transfer" : "cash";
+    o.codMethod = cm;
+    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: cm, amount: s.goods, person: o.customerName, note: `Bán hàng ${o.code} (COD${cm === "transfer" ? " - Chuyển khoản" : ""})`, orderId: o.id });
   } else if (newPay === "debt") {
     await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng ghi nợ", method: "debt", amount: s.revenue, person: o.customerName, note: `Bán hàng ${o.code} (Ghi nợ)`, orderId: o.id });
   }
   o.payment = newPay;
+  if (newPay !== "cod") o.codMethod = null;
   await DB.put("orders", o);
-  DB.logActivity(`Đổi thanh toán hóa đơn ${o.code}: ${payLabel(oldPay)} → ${payLabel(newPay)}`, s.revenue, "💳");
+  DB.logActivity(`Đổi thanh toán hóa đơn ${o.code}: ${oldLabel} → ${payLabelOrder(o)}`, s.revenue, "💳");
 }
 async function returnOrder(o) {
   await reverseOrderEffects(o);
@@ -2766,7 +2911,26 @@ $("#customerTable").addEventListener("click", async (e) => {
   const c = DB.get().customers.find((x) => x.id === btn.dataset.id);
   if (!c) return;
   if (btn.dataset.act === "edit") openCustomerForm(c);
-  if (btn.dataset.act === "pay") openDebtPayment(c);
+  if (btn.dataset.act === "pay") {
+    // Lấy số nợ mới nhất từ máy chủ trước khi mở phiếu trả nợ: khách có
+    // thể vừa mua ghi nợ ở máy khác mà tab này chưa tải lại, nên số nợ
+    // trong bộ nhớ cũ hiện 0đ và nhân viên không trả nợ được.
+    btn.disabled = true;
+    const oldLabel = btn.textContent;
+    btn.textContent = "⏳ Đang tải…";
+    try {
+      await DB.reload();
+      renderCustomers();
+    } catch (err) {
+      // Mất mạng: vẫn mở phiếu với số liệu hiện có, nhân viên bấm nút
+      // "Tải lại" ở đầu tab để cập nhật sau.
+    }
+    const fresh = DB.get().customers.find((x) => x.id === btn.dataset.id);
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+    if (fresh) openDebtPayment(fresh);
+    return;
+  }
   if (btn.dataset.act === "del") {
     if ((c.debt || 0) > 0 && !(await confirmBox("Khách còn nợ", `${c.name} đang nợ ${fmt(c.debt)}đ. Xóa khách sẽ mất luôn khoản nợ này. Vẫn xóa?`))) return;
     if ((c.debt || 0) <= 0 && !(await confirmBox("Xóa khách hàng", `Xóa "${c.name}"?`))) return;
@@ -3172,7 +3336,7 @@ function renderCashbook() {
   const opening = openingToday + cashBefore;
   const ordersToday = db.orders.filter((o) => o.date === date && o.status === "completed");
   const cashSales = ordersToday.filter((o) => o.payment === "cash" || o.payment === "cod").reduce((s, o) => s + cashInOf(o), 0);
-  const transferSales = ordersToday.filter((o) => o.payment === "transfer").reduce((s, o) => s + orderStats(o).revenue, 0);
+  const transferSales = ordersToday.filter((o) => o.payment === "transfer" || (o.payment === "cod" && o.codMethod === "transfer")).reduce((s, o) => s + transferInOf(o), 0);
   const debtSales = ordersToday.filter((o) => o.payment === "debt").reduce((s, o) => s + orderStats(o).revenue, 0);
   // Phiếu "Bán hàng" / "Bán hàng ghi nợ" là phiếu tự sinh theo đơn hàng,
   // đã tính trong cashSales / transferSales / debtSales nên loại khỏi tổng
@@ -3409,7 +3573,7 @@ function buildReceiptHTML(o) {
     <div class="r"><span>Giảm giá HĐ</span><span>−${fmt(o.discountValue || 0)}</span></div>
     <div class="r"><span>Thu khác (ship)</span><span>${fmt(o.shipping || 0)}</span></div>
     <div class="r" style="font-weight:700;font-size:1.15em"><span>TỔNG TIỀN</span><span>${fmt(st.revenue)}đ</span></div>
-    <div class="r"><span>Thanh toán</span><span>${payLabel(o.payment)}</span></div>
+    <div class="r"><span>Thanh toán</span><span>${payLabelOrder(o)}</span></div>
     <hr>
     <div class="c">${esc(s.receiptFooter || "")}</div>
   </div>`;
@@ -3482,7 +3646,7 @@ function openStockCheck() {
       <td class="cb"><input type="checkbox" class="sc-check" data-id="${p.id}" data-lot="" ${scSel.has(p.id + "|") ? "checked" : ""}></td>
       <td><span class="pname">${esc(p.name)}</span><br><span class="psub">${esc(p.code)} · ${esc(p.unit)}</span></td>
       <td class="num" data-sys="${DB.roundQty(p.stock)}">${DB.roundQty(p.stock)} ${esc(p.unit)}</td>
-      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="" min="0" step="0.01" value="${DB.roundQty(p.stock)}" style="width:80px;text-align:right"></td>
+      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="" min="0" step="${compQtyStep(p.unit).step}" value="${DB.roundQty(p.stock)}" style="width:80px;text-align:right"></td>
       <td class="num sc-diff" data-id="${p.id}" data-lot="">0</td>
       <td><button type="button" class="btn btn-outline btn-sm sc-zero" data-id="${p.id}" data-lot="">Hết hàng</button></td>
     </tr>`;
@@ -3492,7 +3656,7 @@ function openStockCheck() {
       <td class="cb"><input type="checkbox" class="sc-check" data-id="${p.id}" data-lot="${l.id}" ${scSel.has(p.id + "|" + l.id) ? "checked" : ""}></td>
       <td>↳ <b>${esc(l.code)}</b><br><span class="psub">HSD: ${l.expiryDate ? dLabel(l.expiryDate) : "không có"}</span></td>
       <td class="num" data-sys="${l.qty}">${l.qty} ${esc(p.unit)}</td>
-      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="${l.id}" min="0" step="0.01" value="${l.qty}" style="width:80px;text-align:right"></td>
+      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="${l.id}" min="0" step="${compQtyStep(p.unit).step}" value="${l.qty}" style="width:80px;text-align:right"></td>
       <td class="num sc-diff" data-id="${p.id}" data-lot="${l.id}">0</td>
       <td><button type="button" class="btn btn-outline btn-sm sc-zero" data-id="${p.id}" data-lot="${l.id}">Hết hàng</button></td>
     </tr>`).join("");
