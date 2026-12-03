@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v119-dev";
+const APP_VERSION = "v120-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1946,7 +1946,7 @@ function onlineOrderCardHTML(o) {
           <tbody>${rows}</tbody>
         </table>
         <div class="online-ship-row">
-          <label>Phí ship (VNĐ): <input class="online-ship" type="number" min="0" step="1000" value="${shipFee}" data-order="${esc(o.id)}" aria-label="Phí ship đơn ${esc(o.code || "")}"></label>
+          <label>Phí ship (VNĐ): <input class="online-ship" type="text" inputmode="numeric" value="${fmt(shipFee)}" data-order="${esc(o.id)}" aria-label="Phí ship đơn ${esc(o.code || "")}"></label>
           <span class="online-total">Tổng thanh toán sau cân &amp; ship: <b data-order-total="${esc(o.id)}">${fmt(total)}đ</b></span>
         </div>
         <div class="online-actions">
@@ -1972,14 +1972,14 @@ function bindOnlineCards(listEl) {
       if (lineEl && o.items[idx]) lineEl.textContent = fmt(Math.round(v * (Number(o.items[idx].price) || 0))) + "đ";
     });
     const shipInp = listEl.querySelector(`[data-order="${orderId}"].online-ship`);
-    if (shipInp) o.shipFee = Math.max(0, parseFloat(shipInp.value) || 0);
+    if (shipInp) o.shipFee = Math.max(0, readMoneyField(shipInp));
     const totalEl = listEl.querySelector(`[data-order-total="${orderId}"]`);
     if (totalEl) totalEl.textContent = fmt(onlineActualTotal(o)) + "đ";
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => saveOnlineDraft(orderId), 800);
   };
   listEl.querySelectorAll(".online-actual").forEach((inp) => inp.addEventListener("input", () => recalc(inp.dataset.order)));
-  listEl.querySelectorAll(".online-ship").forEach((inp) => inp.addEventListener("input", () => recalc(inp.dataset.order)));
+  listEl.querySelectorAll(".online-ship").forEach((inp) => inp.addEventListener("input", () => { fmtMoneyField(inp); recalc(inp.dataset.order); }));
   listEl.querySelectorAll("[data-online-transfer]").forEach((b) => (b.onclick = () => transferOnlineOrderToPOS(b.dataset.onlineTransfer)));
   listEl.querySelectorAll("[data-online-delivered]").forEach((b) => (b.onclick = () => markOnlineDelivered(b.dataset.onlineDelivered)));
   listEl.querySelectorAll("[data-online-cancel]").forEach((b) => (b.onclick = () => cancelOnlineOrder(b.dataset.onlineCancel)));
