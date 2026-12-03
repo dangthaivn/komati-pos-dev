@@ -627,7 +627,11 @@ select.mini-input { width: auto; }
 
 /* ===== Tab "Đơn online": thống kê + thẻ đơn (cân lại, Zalo) ===== */
 .online-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
-.online-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.online-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; justify-content: space-between; align-items: center; }
+.online-filters-left { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.online-date-select { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 12px; font-size: 14px; cursor: pointer; }
+.online-filters .btn:disabled { opacity: .45; cursor: default; }
+.online-card-head .online-select { width: 17px; height: 17px; accent-color: #2e7d32; cursor: pointer; vertical-align: -3px; }
 .online-filters .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 14px; font-size: 14px; cursor: pointer; }
 .online-filters .chip.active { background: #173d1b; color: #fff; border-color: #173d1b; }
 .online-card { margin-bottom: 14px; border: 1px solid #f0c36d; }

@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v122-dev";
+const APP_VERSION = "v123-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1874,7 +1874,10 @@ $("#bulkDeleteOrders").addEventListener("click", async () => {
 // in hóa đơn, lúc đó đơn online tự chuyển "đã xác nhận" → giao xong thì bấm
 // "Đã giao xong" → "hoàn thành".
 let onlineOrdersCache = [];
-let onlineFilter = "all";
+let onlineFilter = "all"; // luôn "all" từ v123: 4 chip lọc theo trạng thái đã bỏ,
+// danh sách chỉ còn lọc theo ngày (onlineDateFilter). Giữ biến cho tương thích.
+let onlineDateFilter = "all"; // all | today | yesterday | 7days | 30days
+let onlineSelected = new Set(); // id các đơn online đã tích chọn (để xóa hàng loạt)
 async function fetchOnlineOrders() {
   if (!DB.isFirebase()) return [];
   const snap = await firebase.firestore().collection("onlineOrders").orderBy("createdAt", "desc").limit(50).get();
@@ -1895,6 +1898,21 @@ function onlineIsToday(o) {
   if (!d) return false;
   const n = new Date();
   return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+}
+// Đơn có nằm trong khoảng ngày đã chọn ở dropdown lọc không (v123).
+// So theo NGÀY địa phương (qua dstr "YYYY-MM-DD"), không theo giờ:
+// "7 ngày qua" = hôm nay + 6 ngày trước; "30 ngày qua" = hôm nay + 29 ngày trước.
+function onlineInDateRange(o) {
+  if (onlineDateFilter === "all") return true;
+  const d = onlineOrderDate(o);
+  if (!d) return false;
+  const ds = dstr(d);
+  const now = new Date();
+  if (onlineDateFilter === "today") return ds === dstr(now);
+  if (onlineDateFilter === "yesterday") { const y = new Date(now); y.setDate(now.getDate() - 1); return ds === dstr(y); }
+  if (onlineDateFilter === "7days") { const from = new Date(now); from.setDate(now.getDate() - 6); return ds >= dstr(from) && ds <= dstr(now); }
+  if (onlineDateFilter === "30days") { const from = new Date(now); from.setDate(now.getDate() - 29); return ds >= dstr(from) && ds <= dstr(now); }
+  return true;
 }
 // Số lượng thực tế sau khi cân (chưa cân thì = số khách đặt).
 function onlineActualQty(it) {
@@ -1978,14 +1996,10 @@ async function renderOnlineOrders() {
   }
   renderOnlineStats(onlineOrdersCache);
   renderOnlineFilters(onlineOrdersCache);
-  const shown = onlineOrdersCache.filter((o) => {
-    if (onlineFilter === "all") return true;
-    if (onlineFilter === "pending") return o.status === "chờ xác nhận";
-    if (onlineFilter === "confirmed") return o.status === "đã xác nhận";
-    if (onlineFilter === "done") return o.status === "hoàn thành";
-    if (onlineFilter === "cancelled") return o.status === "đã hủy";
-    return true;
-  });
+  // Bỏ các id đã tích mà không còn trong danh sách (đã xóa / không còn sau khi tải lại).
+  onlineSelected = new Set([...onlineSelected].filter((id) => onlineOrdersCache.some((o) => o.id === id)));
+  // Từ v123: chỉ lọc theo ngày (onlineDateFilter); 4 chip lọc theo trạng thái đã bỏ.
+  const shown = onlineOrdersCache.filter((o) => onlineInDateRange(o));
   emptyEl.hidden = shown.length > 0;
   if (!shown.length) {
     listEl.innerHTML = "";
@@ -2015,14 +2029,32 @@ function renderOnlineStats(list) {
 function renderOnlineFilters(list) {
   const el = $("#onlineFilters");
   if (!el) return;
-  const count = (f) => f === "all" ? list.length
-    : f === "pending" ? list.filter((o) => o.status === "chờ xác nhận").length
-    : f === "confirmed" ? list.filter((o) => o.status === "đã xác nhận").length
-    : f === "done" ? list.filter((o) => o.status === "hoàn thành").length
-    : list.filter((o) => o.status === "đã hủy").length;
-  const tabs = [["all", "Tất cả đơn"], ["pending", "Chờ xử lý"], ["confirmed", "Đã chốt"], ["done", "Hoàn thành"], ["cancelled", "Đã hủy"]];
-  el.innerHTML = tabs.map(([f, label]) => `<button class="chip${onlineFilter === f ? " active" : ""}" type="button" data-online-filter="${f}">${label} <b>${count(f)}</b></button>`).join("");
-  el.querySelectorAll("[data-online-filter]").forEach((b) => (b.onclick = () => { onlineFilter = b.dataset.onlineFilter; renderOnlineOrders(); }));
+  // Từ v123: bỏ 4 chip lọc theo trạng thái ("Chờ xử lý / Đã chốt / Hoàn thành /
+  // Đã hủy") — thông tin đó đã có ở 4 ô thống kê lớn phía trên. Chỉ giữ ô
+  // "Tất cả đơn", số đếm = số đơn trong khoảng ngày đã chọn ở dropdown.
+  const inRange = list.filter((o) => onlineInDateRange(o));
+  const dateOpts = [["all", "Tất cả"], ["today", "Hôm nay"], ["yesterday", "Hôm qua"], ["7days", "7 ngày qua"], ["30days", "30 ngày qua"]];
+  el.innerHTML = `<div class="online-filters-left">
+      <span class="chip active">Tất cả đơn <b>${inRange.length}</b></span>
+      <button id="onlineBulkDeleteBtn" class="btn btn-outline" type="button" disabled>🗑️ Xóa đơn</button>
+    </div>
+    <select id="onlineDateFilter" class="online-date-select" aria-label="Lọc đơn online theo ngày">
+      ${dateOpts.map(([v, label]) => `<option value="${v}"${onlineDateFilter === v ? " selected" : ""}>${label}</option>`).join("")}
+    </select>`;
+  updateOnlineDeleteBtn();
+  const sel = $("#onlineDateFilter");
+  if (sel) sel.onchange = () => { onlineDateFilter = sel.value; renderOnlineOrders(); };
+  const delBtn = $("#onlineBulkDeleteBtn");
+  if (delBtn) delBtn.onclick = () => deleteSelectedOnlineOrders();
+}
+// Cập nhật nút Xóa đơn theo số đơn đã tích: mờ khi chưa chọn đơn nào,
+// hiện số đơn đã chọn trên nút (VD "🗑️ Xóa đơn (2)").
+function updateOnlineDeleteBtn() {
+  const btn = $("#onlineBulkDeleteBtn");
+  if (!btn) return;
+  const n = onlineSelected.size;
+  btn.disabled = n === 0;
+  btn.textContent = n > 0 ? `🗑️ Xóa đơn (${n})` : "🗑️ Xóa đơn";
 }
 function onlineOrderCardHTML(o) {
   const items = o.items || [];
@@ -2047,9 +2079,10 @@ function onlineOrderCardHTML(o) {
   const shipFee = Number(o.shipFee) || 0;
   const total = onlineActualTotal(o);
   const zalo = onlineZaloLink(o.customerPhone);
+  const isDone = o.status === "hoàn thành";
   return `<div class="card online-card" data-order-card="${esc(o.id)}">
     <div class="online-card-head">
-      <div><b>#${esc(o.code || "")}</b> ${onlineStatusBadge(o.status)} <span class="muted">· 🕐 ${esc(createdStr)}</span></div>
+      <div><input type="checkbox" class="online-select" data-online-select="${esc(o.id)}" ${onlineSelected.has(o.id) ? "checked" : ""} aria-label="Chọn đơn ${esc(o.code || "")}"> <b>#${esc(o.code || "")}</b> ${onlineStatusBadge(o.status)} <span class="muted">· 🕐 ${esc(createdStr)}</span></div>
     </div>
     <div class="online-card-body">
       <div class="online-customer">
@@ -2076,6 +2109,7 @@ function onlineOrderCardHTML(o) {
           <span class="online-total">Tổng thanh toán sau cân &amp; ship: <b data-order-total="${esc(o.id)}">${fmt(total)}đ</b></span>
         </div>
         <div class="online-actions">
+          ${(isConfirmed || isDone) ? `<button class="btn btn-outline" type="button" data-online-edit="${esc(o.id)}">✏️ Sửa</button>` : ""}
           <button class="btn btn-outline" type="button" data-online-copy-customer="${esc(o.id)}">📋 Copy tin nhắn chốt đơn gửi Zalo khách</button>
           ${isPending ? `<button class="btn btn-primary" type="button" data-online-transfer="${esc(o.id)}">🖨️ Chuyển qua POS &amp; In đơn</button>` : ""}
           ${isConfirmed ? `<button class="btn btn-primary" type="button" data-online-delivered="${esc(o.id)}">✓ Đã giao xong</button>` : ""}
@@ -2106,6 +2140,11 @@ function bindOnlineCards(listEl) {
   };
   listEl.querySelectorAll(".online-actual").forEach((inp) => inp.addEventListener("input", () => recalc(inp.dataset.order)));
   listEl.querySelectorAll(".online-ship").forEach((inp) => inp.addEventListener("input", () => { fmtMoneyField(inp); recalc(inp.dataset.order); }));
+  listEl.querySelectorAll("[data-online-select]").forEach((cb) => cb.addEventListener("change", () => {
+    if (cb.checked) onlineSelected.add(cb.dataset.onlineSelect); else onlineSelected.delete(cb.dataset.onlineSelect);
+    updateOnlineDeleteBtn();
+  }));
+  listEl.querySelectorAll("[data-online-edit]").forEach((b) => (b.onclick = () => editOnlineOrder(b.dataset.onlineEdit)));
   listEl.querySelectorAll("[data-online-transfer]").forEach((b) => (b.onclick = () => transferOnlineOrderToPOS(b.dataset.onlineTransfer)));
   listEl.querySelectorAll("[data-online-delivered]").forEach((b) => (b.onclick = () => markOnlineDelivered(b.dataset.onlineDelivered)));
   listEl.querySelectorAll("[data-online-cancel]").forEach((b) => (b.onclick = () => cancelOnlineOrder(b.dataset.onlineCancel)));
@@ -2208,6 +2247,68 @@ async function cancelOnlineOrder(id) {
   await firebase.firestore().collection("onlineOrders").doc(id).update({ status: "đã hủy" });
   DB.logActivity(`Hủy đơn online ${o.code}`, 0, "🌐");
   notify(`Đã hủy đơn ${o.code}.`);
+  renderOnlineOrders();
+}
+// Hoàn trả đơn online ĐÃ HOÀN THÀNH (đã qua POS: có posOrderCode).
+// - Tìm đơn POS theo o.posOrderCode; chỉ hoàn khi đơn POS đang "completed".
+// - Tái dùng returnOrder(pos): hoàn kho theo từng lô + thành phần combo, lập
+//   phiếu "Hoàn tiền trả hàng" đúng phương thức (COD chỉ hoàn tiền hàng theo
+//   codMethod, tiền mặt/chuyển khoản hoàn đủ doanh thu, ghi nợ trừ công nợ),
+//   rồi đổi đơn POS sang trạng thái "returned" như nút Hủy/Trả hàng ở tab Đơn hàng.
+// - Không tìm thấy đơn POS / đơn POS không còn "completed": KHÔNG crash,
+//   trả về refunded=false để bên gọi vẫn hủy/xóa đơn online bình thường.
+// Trả về { refunded, posCode, amount } (amount = số tiền đã hoàn/trừ nợ).
+async function refundCompletedOnlineOrder(o) {
+  const posCode = o.posOrderCode || "";
+  if (!posCode) { console.warn(`Đơn online ${o.code} chưa có posOrderCode — không có kho/tiền để hoàn.`); return { refunded: false, posCode: "", amount: 0 }; }
+  const db = DB.get();
+  const pos = db.orders.find((x) => x.code === posCode);
+  if (!pos) { console.warn(`Không tìm thấy đơn POS ${posCode} của đơn online ${o.code} — hủy/xóa đơn online, không hoàn kho/tiền.`); return { refunded: false, posCode, amount: 0 }; }
+  if (pos.status !== "completed") { console.warn(`Đơn POS ${posCode} đang ở trạng thái "${pos.status}" (không phải completed) — không hoàn lại.`); return { refunded: false, posCode, amount: 0 }; }
+  const s = orderStats(pos);
+  const amount = pos.payment === "cod" ? s.goods : s.revenue;
+  await returnOrder(pos);
+  return { refunded: true, posCode, amount };
+}
+// Nút "✏️ Sửa" (chỉ đơn đã qua POS: "đã xác nhận" / "hoàn thành").
+// Mục đích: đơn đã in/ship đi rồi mà khách đổi ý không mua nữa thì vào hủy
+// được dù đã hoàn thành trước đó. KHÔNG sửa mặt hàng tại chỗ — khách đổi
+// mặt hàng thì hủy đơn cũ rồi tạo đơn mới.
+async function editOnlineOrder(id) {
+  const o = onlineOrdersCache.find((x) => x.id === id);
+  if (!o) return;
+  if (!(o.status === "đã xác nhận" || o.status === "hoàn thành")) { notify("Đơn này chưa qua POS nên chưa cần Sửa."); return; }
+  const total = onlineActualTotal(o);
+  const posCode = o.posOrderCode || "";
+  if (!await confirmBox("Sửa đơn online", `Hủy đơn ${o.code} (${fmt(total)}đ) của ${o.customerName}? Hàng sẽ trả lại kho, tiền sẽ trừ lại theo phương thức thanh toán${posCode ? ` (đơn POS ${posCode})` : ""}. Muốn đổi mặt hàng thì hủy đơn này rồi tạo đơn mới.`, "Hủy đơn", "btn-danger")) return;
+  const r = await refundCompletedOnlineOrder(o);
+  await firebase.firestore().collection("onlineOrders").doc(id).update({ status: "đã hủy" });
+  onlineSelected.delete(id);
+  DB.logActivity(`Sửa (hủy) đơn online ${o.code}${r.posCode ? ` — hoàn đơn POS ${r.posCode} ${fmt(r.amount)}đ` : " — chưa qua POS, không hoàn kho/tiền"}`, r.amount || 0, "🌐");
+  notify(`Đã hủy đơn ${o.code}${r.refunded ? " và hoàn trả kho + tiền." : "."}`);
+  renderOnlineOrders();
+}
+// Nút "🗑️ Xóa đơn" (hàng lọc): xóa hàng loạt các đơn đã tích chọn.
+// Đơn đã hoàn thành được hoàn trả kho + tiền trước khi xóa (xem
+// refundCompletedOnlineOrder); đơn chưa qua POS thì xóa thẳng. Xóa hẳn khỏi
+// Firestore (hard delete) — không khôi phục được.
+async function deleteSelectedOnlineOrders() {
+  if (!onlineSelected.size) return;
+  const ids = [...onlineSelected];
+  const orders = ids.map((id) => onlineOrdersCache.find((x) => x.id === id)).filter(Boolean);
+  if (!orders.length) { onlineSelected.clear(); updateOnlineDeleteBtn(); return; }
+  if (!await confirmBox("Xóa đơn online", `Xóa ${orders.length} đơn online đã chọn (${orders.map((o) => o.code).join(", ")})? Đơn đã hoàn thành sẽ được hoàn trả kho + tiền trước khi xóa. Không khôi phục được.`)) return;
+  let refundedCount = 0;
+  for (const o of orders) {
+    const r = await refundCompletedOnlineOrder(o);
+    if (r.refunded) refundedCount++;
+    try {
+      await firebase.firestore().collection("onlineOrders").doc(o.id).delete();
+      DB.logActivity(`Xóa đơn online ${o.code}${r.posCode ? ` — hoàn đơn POS ${r.posCode} ${fmt(r.amount)}đ` : ""}`, r.amount || 0, "🗑️");
+    } catch (e) { console.warn(`Xóa đơn online ${o.code} chưa được:`, e); }
+    onlineSelected.delete(o.id);
+  }
+  notify(`Đã xóa ${orders.length} đơn online${refundedCount ? ` (${refundedCount} đơn đã hoàn trả kho + tiền).` : "."}`);
   renderOnlineOrders();
 }
 // Đổi trạng thái bằng dropdown: đi qua đúng luồng (hoàn thành thì trừ kho).
