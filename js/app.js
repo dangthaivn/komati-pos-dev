@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v123-dev";
+const APP_VERSION = "v124-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2101,11 +2101,11 @@ function onlineOrderCardHTML(o) {
         <div class="online-sec-title">CÂN SỐ LƯỢNG THỰC TẾ &amp; TÍNH PHÍ SHIP <span class="muted" style="float:right">Nhập số cân thực tế để tự động tính tiền</span></div>
         <table class="online-table">
           <colgroup><col class="col-product"><col class="col-ordered"><col class="col-actual"><col class="col-total"></colgroup>
-          <thead><tr><th>Sản phẩm</th><th class="num">Khách đặt</th><th class="num">SL / Cân thực tế</th><th class="num">Thành tiền</th></tr></thead>
+          <thead><tr><th>Sản phẩm</th><th class="num">Khách đặt</th><th class="num">Số lượng thực tế</th><th class="num">Thành tiền</th></tr></thead>
           <tbody>${rows}</tbody>
+          <tfoot><tr><td></td><td></td><td class="num"><label>Phí ship (VNĐ): <input class="online-ship" type="text" inputmode="numeric" value="${fmt(shipFee)}" data-order="${esc(o.id)}" aria-label="Phí ship đơn ${esc(o.code || "")}"></label></td><td></td></tr></tfoot>
         </table>
         <div class="online-ship-row">
-          <label>Phí ship (VNĐ): <input class="online-ship" type="text" inputmode="numeric" value="${fmt(shipFee)}" data-order="${esc(o.id)}" aria-label="Phí ship đơn ${esc(o.code || "")}"></label>
           <span class="online-total">Tổng thanh toán sau cân &amp; ship: <b data-order-total="${esc(o.id)}">${fmt(total)}đ</b></span>
         </div>
         <div class="online-actions">
@@ -2763,6 +2763,9 @@ function renderShopCatList(db) {
 
 
 $("#onlineRefreshBtn").addEventListener("click", () => renderOnlineOrders());
+// Thử chuông báo đơn mới (hướng dẫn nhân viên): bấm là phát ngay vì đây
+// là thao tác của người dùng nên AudioContext được phép phát tiếng.
+$("#onlineTestBellBtn").addEventListener("click", () => { playNewOrderSound(); notify("Đã phát thử chuông báo đơn mới."); });
 function openOrderDetail(o) {
   const db = DB.get();
   const s = orderStats(o);

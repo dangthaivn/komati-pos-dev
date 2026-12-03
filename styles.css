@@ -654,6 +654,8 @@ select.mini-input { width: auto; }
 .online-table col.col-ordered { width: 110px; }
 .online-table th, .online-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 .online-table th.num, .online-table td.num { text-align: right; }
+/* Hàng phí ship ở tfoot: kẻ trên phân cách với tbody, không border-bottom thừa. */
+.online-table tfoot td { border-top: 2px solid var(--line); border-bottom: none; }
 /* Ô cân/phí ship phải HẸP như ảnh mẫu. Dùng tiền tố .online-card input để
    thắng rule .card input[type=number] (width:100%) ở đầu file — rule 1 class
    .online-actual cũ bị rule đó đè nên ô cứ giãn rộng hết cỡ. Số căn giữa. */
@@ -673,7 +675,7 @@ select.mini-input { width: auto; }
   -moz-appearance: textfield;
   appearance: textfield;
 }
-.online-ship-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #f0f7ee; border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
+.online-ship-row { display: flex; justify-content: flex-end; align-items: center; gap: 12px; flex-wrap: wrap; background: #f0f7ee; border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
 .online-total { font-size: 15px; }
 .online-total b { font-size: 19px; color: #173d1b; }
 @media (max-width: 900px) {
@@ -685,6 +687,8 @@ select.mini-input { width: auto; }
   .online-table col.col-ordered { width: 18%; }
   .online-table col.col-actual { width: 24%; }
   .online-table col.col-total { width: 20%; }
+  /* Điện thoại: ô phí ship hẹp lại cho vừa cột thực tế 24% (~79px ở 360px). */
+  .online-card input.online-ship { width: 84px; padding: 6px 4px; }
 }
 .stat-value { display: block; font-size: 26px; font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .stat-sub.amber { color: #b7791f; font-weight: 700; }
