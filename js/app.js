@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v106-dev";
+const APP_VERSION = "v107-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2196,16 +2196,16 @@ async function refreshOnlineBadge(cache) {
 
 // ---------- Tab "Cài đặt Website": chỉnh sửa giao diện trang bán hàng ----------
 // Cài đặt giao diện lưu ở Firestore collection "shopSettings", doc "main":
-// heroImage, slogan1, slogan2, logoImage, storeName, tagline1, tagline2,
-// heroPosition (0–100, vị trí dọc của ảnh bìa).
+// heroImage, slogan1, slogan2, logoImage, storeName, tagline1 (1 dòng giới
+// thiệu; tagline2 cũ nếu còn thì nối vào tagline1), heroPosition (0–100,
+// vị trí dọc của ảnh bìa).
 // Thiếu field nào thì trang shop giữ mặc định trong HTML của nó.
 // Thứ tự hiển thị: category.shopOrder, product.shopOrder (số, tăng dần).
 const SHOP_SETTINGS_DEFAULTS = {
   slogan1: "CHU ĐÁO TỪNG QUẢ,",
   slogan2: "CHẤT LƯỢNG TỪNG ĐƠN.",
   storeName: "Farm Plus",
-  tagline1: "Trái cây - thực phẩm nhập khẩu",
-  tagline2: "Giỏ quà biếu tặng",
+  tagline1: "Trái cây - thực phẩm nhập khẩu - Giỏ quà biếu tặng",
   reviews: [
     { name: "Chị Lan Anh", text: "Trái cây tươi, đóng gói cẩn thận, giao đúng hẹn. Mình đặt giỏ quà biếu sếp, ai cũng khen đẹp và ngon." },
     { name: "Anh Minh Tuấn", text: "Cherry và nho rất ngon, giá hợp lý. Đặt online tiện, nhân viên gọi xác nhận nhanh, giao trong buổi." },
@@ -2305,8 +2305,9 @@ async function renderShopSettings() {
   setVal("#shopSlogan1", settings.slogan1 ?? SHOP_SETTINGS_DEFAULTS.slogan1);
   setVal("#shopSlogan2", settings.slogan2 ?? SHOP_SETTINGS_DEFAULTS.slogan2);
   setVal("#shopStoreName", settings.storeName ?? SHOP_SETTINGS_DEFAULTS.storeName);
-  setVal("#shopTagline1", settings.tagline1 ?? SHOP_SETTINGS_DEFAULTS.tagline1);
-  setVal("#shopTagline2", settings.tagline2 ?? SHOP_SETTINGS_DEFAULTS.tagline2);
+  // Câu giới thiệu chỉ 1 dòng: nối tagline1 + tagline2 cũ (nếu còn) bằng " - ".
+  const tagJoined = [settings.tagline1, settings.tagline2].filter((x) => x && String(x).trim()).join(" - ") || SHOP_SETTINGS_DEFAULTS.tagline1;
+  setVal("#shopTagline1", tagJoined);
 
   // --- Đổi ảnh bìa / logo (cả nút ở cột trái lẫn nút 📷 ở góc ảnh xem trước) ---
   const heroFile = $("#shopHeroFile");
@@ -2354,7 +2355,8 @@ async function renderShopSettings() {
     await saveShopSettings({
       storeName: $("#shopStoreName").value.trim() || SHOP_SETTINGS_DEFAULTS.storeName,
       tagline1: $("#shopTagline1").value.trim(),
-      tagline2: $("#shopTagline2").value.trim(),
+      // Xóa tagline2 cũ — giờ câu giới thiệu chỉ còn 1 dòng (tagline1).
+      tagline2: firebase.firestore.FieldValue.delete(),
     }, "Đã lưu tên & giới thiệu.");
     renderShopSettings();
   };
@@ -2395,8 +2397,8 @@ function renderWebShopPreview(db, settings, defaults) {
   const slogan1 = settings.slogan1 ?? SHOP_SETTINGS_DEFAULTS.slogan1;
   const slogan2 = settings.slogan2 ?? SHOP_SETTINGS_DEFAULTS.slogan2;
   const storeName = settings.storeName ?? SHOP_SETTINGS_DEFAULTS.storeName;
-  const tag1 = settings.tagline1 ?? SHOP_SETTINGS_DEFAULTS.tagline1;
-  const tag2 = settings.tagline2 ?? SHOP_SETTINGS_DEFAULTS.tagline2;
+  // Câu giới thiệu chỉ 1 dòng: nối tagline1 + tagline2 cũ (nếu còn) bằng " - ".
+  const tag = [settings.tagline1, settings.tagline2].filter((x) => x && String(x).trim()).join(" - ") || SHOP_SETTINGS_DEFAULTS.tagline1;
   const heroPos = (typeof settings.heroPosition === "number" ? settings.heroPosition : 50);
   const cats = sortByShopOrder(db.categories.filter((c) => c.shopVisible !== false), (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "vi"));
   const fmtMoney = (n) => Math.round(Number(n) || 0).toLocaleString("vi-VN");
@@ -2439,8 +2441,7 @@ function renderWebShopPreview(db, settings, defaults) {
       <div class="pv-brand">
         <span class="pv-logo-wrap">${logoImg ? `<img class="pv-logo" src="${logoImg}" alt="Logo">` : `<span class="pv-logo-fallback">F</span>`}</span>
         <span><span class="pv-name">${esc(storeName)}</span>
-        <span class="pv-tag">${esc(tag1)}</span>
-        <span class="pv-tag">${esc(tag2)}</span></span>
+        <span class="pv-tag">${esc(tag)}</span></span>
       </div>
       <span class="pv-cart">🛒 Giỏ hàng <b>0</b></span>
     </div>

@@ -94,7 +94,8 @@
 
   // ---------- Cài đặt giao diện web (tab "Web bán hàng" trong app) ----------
   // Doc shopSettings/main: heroImage, slogan1, slogan2, logoImage, storeName,
-  // tagline1, tagline2. Thiếu doc/field nào thì giữ mặc định trong HTML.
+  // tagline1 (1 dòng giới thiệu duy nhất; tagline2 cũ nếu còn thì nối vào).
+  // Thiếu doc/field nào thì giữ mặc định trong HTML.
   function applyShopSettings(s) {
     if (!s) return;
     if (s.heroImage) { const h = $("#heroSec"); if (h) h.style.backgroundImage = `url(${s.heroImage})`; }
@@ -105,8 +106,9 @@
     }
     if (s.logoImage) { const im = $("#shopLogo"); if (im) im.src = s.logoImage; }
     if (s.storeName) { const n = $("#shopName"); if (n) n.textContent = s.storeName; }
-    if (s.tagline1) { const t = $("#shopTag1"); if (t) t.textContent = s.tagline1; }
-    if (s.tagline2) { const t = $("#shopTag2"); if (t) t.textContent = s.tagline2; }
+    // Câu giới thiệu chỉ 1 dòng: nối tagline1 + tagline2 cũ (nếu còn) bằng " - ".
+    const tag = [s.tagline1, s.tagline2].filter((x) => x && String(x).trim()).join(" - ");
+    if (tag) { const t = $("#shopTag"); if (t) t.textContent = tag; }
     if (Array.isArray(s.reviews)) {
       s.reviews.forEach((r, i) => {
         if (!r) return;
