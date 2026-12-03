@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v114-dev";
+const APP_VERSION = "v115-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1924,14 +1924,6 @@ function onlineOrderCardHTML(o) {
   return `<div class="card online-card" data-order-card="${esc(o.id)}">
     <div class="online-card-head">
       <div><b>#${esc(o.code || "")}</b> ${onlineStatusBadge(o.status)} <span class="muted">· 🕐 ${esc(createdStr)}</span></div>
-      <label class="muted">Trạng thái:
-        <select data-online-status="${esc(o.id)}" aria-label="Đổi trạng thái đơn ${esc(o.code || "")}">
-          <option value="chờ xác nhận" ${o.status === "chờ xác nhận" ? "selected" : ""}>Chờ gọi chốt đơn</option>
-          <option value="đã xác nhận" ${o.status === "đã xác nhận" ? "selected" : ""}>Đã chốt · Đang giao</option>
-          <option value="hoàn thành" ${o.status === "hoàn thành" ? "selected" : ""}>Hoàn thành</option>
-          <option value="đã hủy" ${o.status === "đã hủy" ? "selected" : ""}>Đã hủy</option>
-        </select>
-      </label>
     </div>
     <div class="online-card-body">
       <div class="online-customer">
@@ -1995,7 +1987,6 @@ function bindOnlineCards(listEl) {
     const o = onlineOrdersCache.find((x) => x.id === b.dataset.onlineCopyCustomer);
     if (o) copyText(onlineCustomerText(o), "Đã copy tin nhắn chốt đơn — dán vào Zalo khách.");
   }));
-  listEl.querySelectorAll("[data-online-status]").forEach((sel) => (sel.onchange = () => changeOnlineStatus(sel.dataset.onlineStatus, sel.value)));
 }
 // Lưu nháp số lượng thực tế + phí ship xuống Firestore (để tải lại không mất).
 async function saveOnlineDraft(orderId) {
@@ -2097,22 +2088,6 @@ async function cancelOnlineOrder(id) {
 // Sau mỗi thao tác đều vẽ lại tab để dropdown hiện đúng trạng thái thật —
 // nếu không, khi chuyển qua POS bị thiếu hàng hoặc Sếp bấm Hủy ở hộp xác
 // nhận thì dropdown vẫn đứng ở giá trị vừa chọn dù đơn chưa đổi trạng thái.
-async function changeOnlineStatus(id, newStatus) {
-  const o = onlineOrdersCache.find((x) => x.id === id);
-  if (!o || o.status === newStatus) return;
-  if (newStatus === "đã xác nhận") { await transferOnlineOrderToPOS(id); renderOnlineOrders(); return; }
-  if (newStatus === "hoàn thành") {
-    if (o.status === "đã xác nhận") { await markOnlineDelivered(id); renderOnlineOrders(); return; }
-    notify("Đơn phải ở trạng thái đã chốt mới giao xong được.");
-    renderOnlineOrders();
-    return;
-  }
-  if (newStatus === "đã hủy") { await cancelOnlineOrder(id); renderOnlineOrders(); return; }
-  if (newStatus === "chờ xác nhận") {
-    notify("Không đưa đơn đã xử lý về lại chờ xác nhận được.");
-    renderOnlineOrders();
-  }
-}
 // ---- Tiếng báo khi có đơn online mới ----
 // App tự kiểm tra đơn online mỗi 30 giây (sau khi đăng nhập). Thấy đơn
 // "chờ xác nhận" nào chưa từng thấy thì kêu chuông 2 tiếng để nhân viên

@@ -610,7 +610,6 @@ select.mini-input { width: auto; }
 .online-filters .chip.active { background: #173d1b; color: #fff; border-color: #173d1b; }
 .online-card { margin-bottom: 14px; border: 1px solid #f0c36d; }
 .online-card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.online-card-head select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); font-size: 14px; }
 .online-card-body { display: flex; gap: 18px; padding-top: 12px; flex-wrap: wrap; }
 .online-customer { width: 400px; flex: none; }
 .online-weigh { flex: 1; min-width: 320px; }
