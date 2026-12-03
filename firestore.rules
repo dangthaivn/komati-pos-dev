@@ -6,6 +6,10 @@ service cloud.firestore {
     // giá vốn, lô, hạn sử dụng hay bất cứ dữ liệu nào khác.
     match /categories/{doc} { allow read: if true; }
     match /products/{doc} { allow read: if true; }
+    // Cài đặt giao diện web (ảnh bìa, slogan, logo, tên, giới thiệu, đánh
+    // giá): khách đọc công khai để trang bán hàng (kể cả trên điện thoại)
+    // hiển thị đúng nội dung Sếp chỉnh trong tab Cài đặt Website.
+    match /shopSettings/{doc} { allow read: if true; }
     // Khách đặt đơn: chỉ được TẠO đơn mới trong onlineOrders, không đọc /
     // sửa / xóa (kể cả đơn của chính mình). Nhân viên đã đăng nhập mới
     // xem, xác nhận và hủy đơn. Đơn tạo phải đủ các trường bắt buộc và
