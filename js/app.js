@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v101-dev";
+const APP_VERSION = "v102-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2367,8 +2367,8 @@ async function renderShopSettings() {
       <div class="shop-review-head">Đánh giá ${i + 1} <span class="muted">★★★★★</span></div>
       <label for="shopRevName${i}">Tên khách</label>
       <input id="shopRevName${i}" type="text" autocomplete="off" value="${esc(r.name || "")}">
-      <label for="shopRevText${i}" style="margin-top:8px">Nội dung</label>
-      <textarea id="shopRevText${i}" rows="3">${esc(r.text || "")}</textarea>
+      <label for="shopRevText${i}" style="margin-top:6px">Nội dung</label>
+      <textarea id="shopRevText${i}" rows="2">${esc(r.text || "")}</textarea>
     </div>`).join("");
   }
   const reviewsSave = $("#shopReviewsSaveBtn");
