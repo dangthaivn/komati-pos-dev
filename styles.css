@@ -618,15 +618,14 @@ select.mini-input { width: auto; }
 .online-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .btn-zalo { background: #0068ff; color: #fff; }
 .btn-zalo:hover { background: #0057d8; }
-/* Bảng cân: cột cố định theo colgroup để cột Sản phẩm không giãn rộng
-   (trước đây table width:100% + layout auto nên cột Sản phẩm ôm hết chỗ
-   thừa, tạo khoảng trống lớn giữa tên món và cột Khách đặt). Bảng chỉ rộng
-   bằng tổng các cột, để dành chỗ cho cột thông tin khách. */
-.online-table { width: auto; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
+/* Bảng cân: full-width, cột cố định theo colgroup. Cột Sản phẩm hẹp (300px)
+   để Khách đặt sát vào tên món; 2 cột cuối không đặt độ rộng nên chia đều
+   phần còn lại, giãn ra tới mép phải thẻ (Thành tiền ở mép phải).
+   (v114 đặt bảng width:auto nên các cột bị bóp vào giữa — Sếp phản hồi
+   03/12 14:49, ảnh anh_dev_moi_nhat_3.) */
+.online-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
 .online-table col.col-product { width: 300px; }
-.online-table col.col-ordered { width: 96px; }
-.online-table col.col-actual { width: 150px; }
-.online-table col.col-total { width: 130px; }
+.online-table col.col-ordered { width: 110px; }
 .online-table th, .online-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 .online-table th.num, .online-table td.num { text-align: right; }
 /* Ô cân/phí ship phải HẸP như ảnh mẫu. Dùng tiền tố .online-card input để
