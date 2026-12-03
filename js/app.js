@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v125-dev";
+const APP_VERSION = "v126-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1976,6 +1976,7 @@ async function copyText(text, msg) {
   }
 }
 async function renderOnlineOrders() {
+  syncOnlineBellSelect();
   const listEl = $("#onlineList");
   const emptyEl = $("#onlineEmpty");
   if (!DB.isFirebase()) {
@@ -2319,19 +2320,37 @@ async function deleteSelectedOnlineOrders() {
 // nhận thì dropdown vẫn đứng ở giá trị vừa chọn dù đơn chưa đổi trạng thái.
 // ---- Tiếng báo khi có đơn online mới ----
 // App tự kiểm tra đơn online mỗi 30 giây (sau khi đăng nhập). Thấy đơn
-// "chờ xác nhận" nào chưa từng thấy thì kêu chuông 2 tiếng để nhân viên
+// "chờ xác nhận" nào chưa từng thấy thì kêu chuông (kiểu chuông Quản trị đã chọn) để nhân viên
 // ở quầy biết, dù đang ở tab nào. Dùng Web Audio API nên không cần file nhạc.
 let onlineKnownPending = new Set();
 let onlinePollTimer = null;
 let onlineAudioCtx = null;
+// ---- Kiểu chuông báo đơn online mới (v126-dev: 4 kiểu, Quản trị chọn) ----
+// Ô chọn chuông nằm cạnh nút "Thử chuông" ở đầu tab Đơn online; chỉ Quản trị
+// mới thấy + đổi được. Lựa chọn lưu chung trong settings/store
+// (DB.get().settings.onlineBell) nên mọi máy nhân viên đều kêu đúng kiểu
+// Sếp đã chọn. Mặc định: "long" (dài, ~2,1 giây) — chuông cũ chỉ ~0,6 giây
+// nên nhân viên đang bận dễ nghe không kịp.
+const ONLINE_BELLS = {
+  short: { label: "Ngắn (2 tiếng)", notes: [784, 1047] },
+  medium: { label: "Vừa (2 tiếng ×2)", notes: [784, 1047, 784, 1047] },
+  long: { label: "Dài (2 tiếng ×3)", notes: [784, 1047, 784, 1047, 784, 1047] },
+  triple: { label: "3 nốt (Sol–Đô–Mi ×2)", notes: [784, 1047, 1319, 784, 1047, 1319] },
+};
+const ONLINE_BELL_DEFAULT = "long";
+function getOnlineBell() {
+  const k = (DB.get().settings || {}).onlineBell;
+  return ONLINE_BELLS[k] ? k : ONLINE_BELL_DEFAULT;
+}
 function playNewOrderSound() {
   try {
     if (typeof AudioContext === "undefined" && typeof webkitAudioContext === "undefined") return;
     if (!onlineAudioCtx) onlineAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
     if (onlineAudioCtx.state === "suspended") onlineAudioCtx.resume();
     const ctx = onlineAudioCtx;
-    // Chuông 2 tiếng: nốt Sol rồi nốt Đô cao, mỗi tiếng 0,25 giây.
-    [[784, 0], [1047, 0.3]].forEach(([freq, delay]) => {
+    // Mỗi nốt 0,25 giây, nốt sau bắt đầu sau nốt trước 0,35 giây.
+    ONLINE_BELLS[getOnlineBell()].notes.forEach((freq, i) => {
+      const delay = i * 0.35;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";
@@ -2344,6 +2363,22 @@ function playNewOrderSound() {
       osc.stop(ctx.currentTime + delay + 0.3);
     });
   } catch (e) { console.warn("Không phát được tiếng báo đơn mới:", e); }
+}
+// Đồng bộ ô chọn chuông ở đầu tab Đơn online: chỉ Quản trị mới thấy;
+// nhân viên chỉ thấy nút "Thử chuông" (nghe thử kiểu chuông đang chọn).
+function syncOnlineBellSelect() {
+  const sel = $("#onlineBellSelect");
+  if (!sel) return;
+  sel.hidden = !isAdminUser();
+  sel.value = getOnlineBell();
+  sel.onchange = () => setOnlineBell(sel.value);
+}
+async function setOnlineBell(key) {
+  if (!ONLINE_BELLS[key]) key = ONLINE_BELL_DEFAULT;
+  const s = DB.get().settings || {};
+  s.onlineBell = key;
+  try { await DB.put("settings", s); } catch (e) { notify("Lưu kiểu chuông chưa được, kiểm tra mạng rồi thử lại."); return; }
+  playNewOrderSound(); // nghe thử ngay kiểu vừa chọn
 }
 async function checkNewOnlineOrders() {
   if (!DB.isFirebase()) return;
