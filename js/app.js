@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v126-dev";
+const APP_VERSION = "v127-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3550,6 +3550,25 @@ function renderCashbook() {
   if (shipNote) shipNote.textContent = shipAdvanced > 0 ? `Tiền ship đã ứng cho khách nợ (đã trả shipper, chờ khách trả): ${fmt(shipAdvanced)}đ` : "";
 }
 $("#cashDate").addEventListener("change", () => renderCashbook());
+// Phiếu thu trả nợ có gắn khách hàng không? (cả tên loại cũ "Thu tiền khách trả"
+// còn sót từ trước v100 — cùng là phiếu khách trả nợ.)
+function isDebtRepayVoucher(x) {
+  return !!(x && x.type === "in" && (x.category === "Khách trả nợ" || x.category === "Thu tiền khách trả") && x.customerId);
+}
+// Trả lại công nợ khi xóa phiếu trả nợ (v127-dev): lúc tạo phiếu trả nợ, app
+// đã trừ tiền vào nợ của khách; xóa phiếu thì phải cộng lại đúng số đó thì
+// số liệu mới khớp (VD khách nợ 300k, trả 300k rồi đổi ý lấy lại tiền — xóa
+// phiếu thu thì nợ phải về lại 300k). Chỉ áp dụng cho phiếu trả nợ có gắn
+// khách; các phiếu khác không có công nợ đi kèm nên xóa là xong (Quỹ trong
+// két tính từ phiếu nên tự khớp khi phiếu bị xóa).
+async function restoreDebtForDeletedVoucher(x) {
+  if (!isDebtRepayVoucher(x)) return false;
+  const c = DB.get().customers.find((k) => k.id === x.customerId);
+  if (!c) return false;
+  c.debt = (c.debt || 0) + (Number(x.amount) || 0);
+  await DB.put("customers", c);
+  return true;
+}
 $("#cashTable").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-del]");
   if (!btn) return;
@@ -3557,10 +3576,16 @@ $("#cashTable").addEventListener("click", async (e) => {
   // có sai sót thì báo quản trị viên xóa giúp — nút Xóa đã ẩn với nhân
   // viên ở trên, đây là lớp chặn thứ hai phòng khi gọi trực tiếp.
   if (!isAdminUser()) { notify("Chỉ quản trị viên mới được xóa phiếu thu / chi. Nhân viên có sai sót thì báo quản trị viên xóa giúp."); return; }
-  if (await confirmBox("Xóa phiếu", "Xóa phiếu thu / chi này? Số liệu công nợ khách hàng (nếu có) không tự đổi lại.")) {
-    const x = DB.get().cashEntries.find((e) => e.id === btn.dataset.del);
+  const x = DB.get().cashEntries.find((e) => e.id === btn.dataset.del);
+  const isRepay = isDebtRepayVoucher(x);
+  const cName = isRepay ? ((DB.get().customers.find((k) => k.id === x.customerId) || {}).name || "") : "";
+  const msg = isRepay
+    ? `Xóa phiếu thu trả nợ này? Số tiền ${fmt(x.amount)}đ sẽ được cộng lại vào công nợ của ${cName || "khách hàng"}.`
+    : "Xóa phiếu thu / chi này?";
+  if (await confirmBox("Xóa phiếu", msg)) {
     await DB.remove("cashEntries", btn.dataset.del);
-    if (x) DB.logActivity(`Xóa phiếu ${x.code} — ${x.category} ${fmt(x.amount)}đ`, x.amount, "🗑️");
+    const restored = await restoreDebtForDeletedVoucher(x);
+    if (x) DB.logActivity(`Xóa phiếu ${x.code} — ${x.category} ${fmt(x.amount)}đ${restored ? " (đã cộng lại vào công nợ khách)" : ""}`, x.amount, "🗑️");
     renderCashbook();
   }
 });
