@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v124-dev";
+const APP_VERSION = "v125-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2036,7 +2036,7 @@ function renderOnlineFilters(list) {
   const dateOpts = [["all", "Tất cả"], ["today", "Hôm nay"], ["yesterday", "Hôm qua"], ["7days", "7 ngày qua"], ["30days", "30 ngày qua"]];
   el.innerHTML = `<div class="online-filters-left">
       <span class="chip active">Tất cả đơn <b>${inRange.length}</b></span>
-      <button id="onlineBulkDeleteBtn" class="btn btn-outline" type="button" disabled>🗑️ Xóa đơn</button>
+      ${isAdminUser() ? `<button id="onlineBulkDeleteBtn" class="btn btn-outline" type="button" disabled>🗑️ Xóa đơn</button>` : ""}
     </div>
     <select id="onlineDateFilter" class="online-date-select" aria-label="Lọc đơn online theo ngày">
       ${dateOpts.map(([v, label]) => `<option value="${v}"${onlineDateFilter === v ? " selected" : ""}>${label}</option>`).join("")}
@@ -2082,7 +2082,7 @@ function onlineOrderCardHTML(o) {
   const isDone = o.status === "hoàn thành";
   return `<div class="card online-card" data-order-card="${esc(o.id)}">
     <div class="online-card-head">
-      <div><input type="checkbox" class="online-select" data-online-select="${esc(o.id)}" ${onlineSelected.has(o.id) ? "checked" : ""} aria-label="Chọn đơn ${esc(o.code || "")}"> <b>#${esc(o.code || "")}</b> ${onlineStatusBadge(o.status)} <span class="muted">· 🕐 ${esc(createdStr)}</span></div>
+      <div>${isAdminUser() ? `<input type="checkbox" class="online-select" data-online-select="${esc(o.id)}" ${onlineSelected.has(o.id) ? "checked" : ""} aria-label="Chọn đơn ${esc(o.code || "")}"> ` : ""}<b>#${esc(o.code || "")}</b> ${onlineStatusBadge(o.status)} <span class="muted">· 🕐 ${esc(createdStr)}</span></div>
     </div>
     <div class="online-card-body">
       <div class="online-customer">
@@ -2109,7 +2109,7 @@ function onlineOrderCardHTML(o) {
           <span class="online-total">Tổng thanh toán sau cân &amp; ship: <b data-order-total="${esc(o.id)}">${fmt(total)}đ</b></span>
         </div>
         <div class="online-actions">
-          ${(isConfirmed || isDone) ? `<button class="btn btn-outline" type="button" data-online-edit="${esc(o.id)}">✏️ Sửa</button>` : ""}
+          ${isAdminUser() && (isConfirmed || isDone) ? `<button class="btn btn-outline" type="button" data-online-edit="${esc(o.id)}">✏️ Sửa</button>` : ""}
           <button class="btn btn-outline" type="button" data-online-copy-customer="${esc(o.id)}">📋 Copy tin nhắn chốt đơn gửi Zalo khách</button>
           ${isPending ? `<button class="btn btn-primary" type="button" data-online-transfer="${esc(o.id)}">🖨️ Chuyển qua POS &amp; In đơn</button>` : ""}
           ${isConfirmed ? `<button class="btn btn-primary" type="button" data-online-delivered="${esc(o.id)}">✓ Đã giao xong</button>` : ""}
@@ -2275,6 +2275,7 @@ async function refundCompletedOnlineOrder(o) {
 // được dù đã hoàn thành trước đó. KHÔNG sửa mặt hàng tại chỗ — khách đổi
 // mặt hàng thì hủy đơn cũ rồi tạo đơn mới.
 async function editOnlineOrder(id) {
+  if (!isAdminUser()) { notify("Chỉ quản trị viên mới được sửa đơn online đã hoàn thành."); return; }
   const o = onlineOrdersCache.find((x) => x.id === id);
   if (!o) return;
   if (!(o.status === "đã xác nhận" || o.status === "hoàn thành")) { notify("Đơn này chưa qua POS nên chưa cần Sửa."); return; }
@@ -2293,6 +2294,7 @@ async function editOnlineOrder(id) {
 // refundCompletedOnlineOrder); đơn chưa qua POS thì xóa thẳng. Xóa hẳn khỏi
 // Firestore (hard delete) — không khôi phục được.
 async function deleteSelectedOnlineOrders() {
+  if (!isAdminUser()) { notify("Chỉ quản trị viên mới được xóa đơn online."); return; }
   if (!onlineSelected.size) return;
   const ids = [...onlineSelected];
   const orders = ids.map((id) => onlineOrdersCache.find((x) => x.id === id)).filter(Boolean);
