@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v112-dev";
+const APP_VERSION = "v113-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1882,7 +1882,7 @@ function renderOnlineStats(list) {
     .reduce((s, o) => s + (Number(o.total) || onlineActualTotal(o)), 0);
   el.innerHTML = `
     <div class="stat-card"><div class="stat-label">Chờ gọi chốt đơn (Hôm nay)</div><div class="stat-value">${pending}</div><div class="stat-sub amber">Cần xử lý ngay</div></div>
-    <div class="stat-card"><div class="stat-label">Đơn hủy</div><div class="stat-value">${cancelled}</div></div>
+    <div class="stat-card"><div class="stat-label">Đơn hủy</div><div class="stat-value">${cancelled}</div><div class="stat-sub red">Đã hủy</div></div>
     <div class="stat-card"><div class="stat-label">Đơn hoàn thành (Hôm nay)</div><div class="stat-value">${done}</div><div class="stat-sub green">Thành công</div></div>
     <div class="stat-card"><div class="stat-label">Doanh thu (Hôm nay)</div><div class="stat-value">${fmt(revenue)}đ</div><div class="stat-sub">Đơn online</div></div>`;
 }

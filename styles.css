@@ -612,7 +612,7 @@ select.mini-input { width: auto; }
 .online-card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .online-card-head select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); font-size: 14px; }
 .online-card-body { display: flex; gap: 18px; padding-top: 12px; flex-wrap: wrap; }
-.online-customer { width: 300px; flex: none; }
+.online-customer { width: 340px; flex: none; }
 .online-weigh { flex: 1; min-width: 320px; }
 .online-sec-title { font-size: 12px; font-weight: 800; letter-spacing: .4px; color: #8a97a3; margin-bottom: 8px; }
 .online-note { background: #fff8e1; border: 1px solid #ffe082; border-radius: 8px; padding: 8px 10px; margin-top: 8px; font-size: 13px; }
@@ -629,6 +629,18 @@ select.mini-input { width: auto; }
 .online-card input.online-ship { width: 110px; padding: 6px 8px; margin-top: 0; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; text-align: center; }
 /* Nút ở cuối cột cân dồn về bên phải (Copy + Chuyển qua POS) như ảnh mẫu. */
 .online-weigh .online-actions { justify-content: flex-end; }
+/* Ẩn mũi tên tăng/giảm của ô số trong thẻ đơn online: mũi tên chiếm ~15px
+   bên phải nên số căn giữa vẫn lệch trái ~7px (trình duyệt đo thật ở v112).
+   Ẩn đi thì số mới nằm đúng tâm ô. Nhân viên vẫn gõ số trực tiếp. */
+.online-card input[type=number]::-webkit-outer-spin-button,
+.online-card input[type=number]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.online-card input[type=number] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
 .online-ship-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #f0f7ee; border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
 .online-total { font-size: 15px; }
 .online-total b { font-size: 19px; color: #173d1b; }
@@ -640,6 +652,7 @@ select.mini-input { width: auto; }
 .stat-sub.amber { color: #b7791f; font-weight: 700; }
 .stat-sub.blue { color: #1565c0; font-weight: 700; }
 .stat-sub.green { color: #2e7d32; font-weight: 700; }
+.stat-sub.red { color: var(--red); font-weight: 700; }
 
 /* ===== Tab "Cài đặt Website": sửa đánh giá + xem trước đánh giá ===== */
 .shop-review-edit { border: 1px solid var(--line); border-radius: 12px; padding: 8px; margin-bottom: 8px; }
