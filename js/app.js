@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v111-dev";
+const APP_VERSION = "v112-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1818,17 +1818,6 @@ function onlineCustomerText(o) {
     `📞 Hotline/Zalo Farm Plus: 0775 657585`,
   ].join("\n");
 }
-// Báo đơn vào nhóm Zalo cửa hàng (cho nhân viên soạn/giao).
-function onlineStoreText(o) {
-  const lines = (o.items || []).map((it) => `- ${it.name}: ${DB.roundQty(onlineActualQty(it))} ${esc(it.unit || "")}`);
-  return [
-    `Đơn online ${o.code || ""} — ${o.customerName || ""} (${o.customerPhone || ""})`,
-    ...(o.customerAddress ? [`Địa chỉ: ${o.customerAddress}`] : []),
-    ...lines,
-    `Phí ship: ${fmt(Number(o.shipFee) || 0)}đ · Tổng: ${fmt(onlineActualTotal(o))}đ`,
-    `Thanh toán: ${o.payment === "transfer" ? "Chuyển khoản" : "COD"} · ${o.deliveryMethod === "delivery" ? "Giao hàng" : "Nhận tại cửa hàng"}`,
-  ].join("\n");
-}
 async function copyText(text, msg) {
   try {
     await navigator.clipboard.writeText(text);
@@ -1924,7 +1913,7 @@ function onlineOrderCardHTML(o) {
       <td><b>${esc(it.name)}</b><br><span class="muted">${fmt(it.price)}đ / ${esc(it.unit || "")}</span></td>
       <td class="num">${DB.roundQty(it.qty)} ${esc(it.unit || "")}</td>
       <td class="num">${isPending
-        ? `<input class="online-actual" type="number" min="0" step="${step}" value="${DB.roundQty(q)}" data-order="${esc(o.id)}" data-item="${idx}" aria-label="Số lượng thực tế ${esc(it.name)}"> <span class="muted">${esc(it.unit || "")}</span>`
+        ? `<input class="online-actual" type="number" min="0" step="${step}" value="${DB.roundQty(q)}" data-order="${esc(o.id)}" data-item="${idx}" aria-label="Số lượng thực tế ${esc(it.name)}"><br><span class="muted">${esc(it.unit || "")}</span>`
         : `${DB.roundQty(q)} ${esc(it.unit || "")}`}</td>
       <td class="num"><b data-line-total="${esc(o.id)}-${idx}">${fmt(lineTotal)}đ</b></td>
     </tr>`;
@@ -1953,8 +1942,6 @@ function onlineOrderCardHTML(o) {
         <div>💳 ${o.payment === "transfer" ? "Chuyển khoản ngân hàng" : "COD (tiền mặt khi nhận hàng)"}</div>
         ${o.note ? `<div class="online-note"><b>Lưu ý của khách:</b> ${esc(o.note)}</div>` : ""}
         <div class="online-actions">
-          ${isPending ? `<button class="btn btn-primary" type="button" data-online-transfer="${esc(o.id)}">🖨️ Chuyển qua POS &amp; In đơn</button>` : ""}
-          ${isConfirmed ? `<button class="btn btn-primary" type="button" data-online-delivered="${esc(o.id)}">✓ Đã giao xong</button>` : ""}
           ${zalo ? `<a class="btn btn-zalo" href="${zalo}" target="_blank" rel="noopener">💬 Mở Zalo khách</a>` : ""}
           ${isPending ? `<button class="btn btn-outline" type="button" data-online-cancel="${esc(o.id)}">Hủy đơn</button>` : ""}
         </div>
@@ -1971,7 +1958,8 @@ function onlineOrderCardHTML(o) {
         </div>
         <div class="online-actions">
           <button class="btn btn-outline" type="button" data-online-copy-customer="${esc(o.id)}">📋 Copy tin nhắn chốt đơn gửi Zalo khách</button>
-          <button class="btn btn-outline" type="button" data-online-copy-store="${esc(o.id)}">📋 Copy &amp; báo đơn vào nhóm Zalo cửa hàng</button>
+          ${isPending ? `<button class="btn btn-primary" type="button" data-online-transfer="${esc(o.id)}">🖨️ Chuyển qua POS &amp; In đơn</button>` : ""}
+          ${isConfirmed ? `<button class="btn btn-primary" type="button" data-online-delivered="${esc(o.id)}">✓ Đã giao xong</button>` : ""}
         </div>
       </div>
     </div>
@@ -2005,10 +1993,6 @@ function bindOnlineCards(listEl) {
   listEl.querySelectorAll("[data-online-copy-customer]").forEach((b) => (b.onclick = () => {
     const o = onlineOrdersCache.find((x) => x.id === b.dataset.onlineCopyCustomer);
     if (o) copyText(onlineCustomerText(o), "Đã copy tin nhắn chốt đơn — dán vào Zalo khách.");
-  }));
-  listEl.querySelectorAll("[data-online-copy-store]").forEach((b) => (b.onclick = () => {
-    const o = onlineOrdersCache.find((x) => x.id === b.dataset.onlineCopyStore);
-    if (o) copyText(onlineStoreText(o), "Đã copy báo đơn — dán vào nhóm Zalo cửa hàng.");
   }));
   listEl.querySelectorAll("[data-online-status]").forEach((sel) => (sel.onchange = () => changeOnlineStatus(sel.dataset.onlineStatus, sel.value)));
 }

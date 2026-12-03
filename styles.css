@@ -622,8 +622,13 @@ select.mini-input { width: auto; }
 .online-table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .online-table th, .online-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 .online-table th.num, .online-table td.num { text-align: right; }
-.online-actual { width: 84px; padding: 6px 8px; border: 1px solid #2e7d32; border-radius: 8px; font-size: 14px; text-align: right; }
-.online-ship { width: 110px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; text-align: right; }
+/* Ô cân/phí ship phải HẸP như ảnh mẫu. Dùng tiền tố .online-card input để
+   thắng rule .card input[type=number] (width:100%) ở đầu file — rule 1 class
+   .online-actual cũ bị rule đó đè nên ô cứ giãn rộng hết cỡ. Số căn giữa. */
+.online-card input.online-actual { width: 84px; padding: 6px 8px; margin-top: 0; border: 1px solid #2e7d32; border-radius: 8px; font-size: 14px; text-align: center; }
+.online-card input.online-ship { width: 110px; padding: 6px 8px; margin-top: 0; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; text-align: center; }
+/* Nút ở cuối cột cân dồn về bên phải (Copy + Chuyển qua POS) như ảnh mẫu. */
+.online-weigh .online-actions { justify-content: flex-end; }
 .online-ship-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: #f0f7ee; border-radius: 10px; padding: 10px 12px; margin-top: 10px; }
 .online-total { font-size: 15px; }
 .online-total b { font-size: 19px; color: #173d1b; }
