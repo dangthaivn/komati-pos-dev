@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v109-dev";
+const APP_VERSION = "v110-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1916,7 +1916,8 @@ function onlineOrderCardHTML(o) {
   const isConfirmed = o.status === "đã xác nhận";
   const rows = items.map((it, idx) => {
     const q = onlineActualQty(it);
-    const step = String(it.unit || "").trim().toLowerCase() === "kg" ? "0.01" : "1";
+    // Bước cân theo đơn vị như toàn app (Kg 0.1, hàng đếm 1) — vẫn gõ tay số lẻ tùy ý.
+    const step = String(it.unit || "").trim().toLowerCase() === "kg" ? "0.1" : "1";
     const lineTotal = Math.round(q * (Number(it.price) || 0));
     return `<tr>
       <td><b>${esc(it.name)}</b><br><span class="muted">${fmt(it.price)}đ / ${esc(it.unit || "")}</span></td>
@@ -2107,17 +2108,20 @@ async function cancelOnlineOrder(id) {
   renderOnlineOrders();
 }
 // Đổi trạng thái bằng dropdown: đi qua đúng luồng (hoàn thành thì trừ kho).
+// Sau mỗi thao tác đều vẽ lại tab để dropdown hiện đúng trạng thái thật —
+// nếu không, khi chuyển qua POS bị thiếu hàng hoặc Sếp bấm Hủy ở hộp xác
+// nhận thì dropdown vẫn đứng ở giá trị vừa chọn dù đơn chưa đổi trạng thái.
 async function changeOnlineStatus(id, newStatus) {
   const o = onlineOrdersCache.find((x) => x.id === id);
   if (!o || o.status === newStatus) return;
-  if (newStatus === "đã xác nhận") { await transferOnlineOrderToPOS(id); return; }
+  if (newStatus === "đã xác nhận") { await transferOnlineOrderToPOS(id); renderOnlineOrders(); return; }
   if (newStatus === "hoàn thành") {
-    if (o.status === "đã xác nhận") { await markOnlineDelivered(id); return; }
+    if (o.status === "đã xác nhận") { await markOnlineDelivered(id); renderOnlineOrders(); return; }
     notify("Đơn phải ở trạng thái đã chốt mới giao xong được.");
     renderOnlineOrders();
     return;
   }
-  if (newStatus === "đã hủy") { await cancelOnlineOrder(id); return; }
+  if (newStatus === "đã hủy") { await cancelOnlineOrder(id); renderOnlineOrders(); return; }
   if (newStatus === "chờ xác nhận") {
     notify("Không đưa đơn đã xử lý về lại chờ xác nhận được.");
     renderOnlineOrders();
