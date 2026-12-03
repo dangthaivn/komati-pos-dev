@@ -23,7 +23,7 @@ img { display: block; max-width: 100%; }
 
 /* ===== Header ===== */
 .shop-head { background: #fff; position: sticky; top: 0; z-index: 30; box-shadow: 0 2px 16px rgba(27,94,32,.08); }
-.head-inner { max-width: 1080px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 12px; }
+.head-inner { max-width: 1400px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 12px; }
 .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .brand-logo { width: 52px; height: 52px; flex: none; border-radius: 14px; object-fit: cover; background: #fff; }
 .brand-name { font-size: 21px; font-weight: 800; color: var(--green-deep); line-height: 1.1; letter-spacing: .2px; }
@@ -60,7 +60,7 @@ img { display: block; max-width: 100%; }
 /* ===== Tìm kiếm + sắp xếp + nhóm hàng ===== */
 .shop-tools { background: #fff; border-bottom: 1px solid var(--line); padding: 14px 16px 12px; position: sticky; top: 76px; z-index: 20; }
 @media (min-width: 720px) { .shop-tools { top: 84px; } }
-.tools-inner { max-width: 1080px; margin: 0 auto; }
+.tools-inner { max-width: 1400px; margin: 0 auto; }
 .search-row { display: flex; gap: 10px; }
 .search-wrap { flex: 1; position: relative; }
 .search-wrap::before { content: "🔍"; position: absolute; left: 13px; top: 50%; transform: translateY(-50%); font-size: 15px; pointer-events: none; }
@@ -74,7 +74,7 @@ img { display: block; max-width: 100%; }
 .chip.active { background: var(--green); border-color: var(--green); color: #fff; box-shadow: 0 3px 10px rgba(67,160,71,.3); }
 
 /* ===== Nhóm hàng ===== */
-.shop-groups { max-width: 1080px; margin: 0 auto; padding: 8px 16px 12px; }
+.shop-groups { max-width: 1400px; margin: 0 auto; padding: 8px 16px 12px; }
 .group-sec { margin-top: 34px; }
 .group-head { margin-bottom: 16px; }
 .group-head .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--green); margin: 0 0 4px; }
@@ -82,6 +82,8 @@ img { display: block; max-width: 100%; }
 .group-head .gcount { color: var(--muted); font-size: 13.5px; font-weight: 500; margin-top: 3px; }
 .shop-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
 @media (min-width: 720px) { .shop-grid { grid-template-columns: repeat(4, 1fr); gap: 18px; } }
+/* Màn hình rộng (≥1200px): 5 cột — thẻ vẫn cỡ cũ, chỉ thêm 1 cột. */
+@media (min-width: 1200px) { .shop-grid { grid-template-columns: repeat(5, 1fr); } }
 .card { background: #fff; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; transition: transform .18s ease, box-shadow .18s ease; }
 .card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px rgba(23,61,27,.12); }
 .card .thumb { aspect-ratio: 1; background: #f4f7f1; display: flex; align-items: center; justify-content: center; font-size: 44px; overflow: hidden; }
@@ -97,12 +99,12 @@ img { display: block; max-width: 100%; }
 .more-btn:active { background: var(--green-soft); }
 
 /* Trạng thái */
-.shop-status { max-width: 1080px; margin: 0 auto; padding: 30px 16px; text-align: center; color: var(--muted); }
+.shop-status { max-width: 1400px; margin: 0 auto; padding: 30px 16px; text-align: center; color: var(--muted); }
 .shop-status .big { font-size: 40px; margin-bottom: 6px; }
 
 /* ===== Đánh giá ===== */
 .reviews { background: #fff; border-top: 1px solid var(--line); margin-top: 34px; padding: 44px 16px 48px; }
-.reviews-inner { max-width: 1080px; margin: 0 auto; }
+.reviews-inner { max-width: 1400px; margin: 0 auto; }
 .reviews .eyebrow { text-align: center; font-size: 12.5px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: var(--green); margin: 0 0 10px; }
 .reviews h2 { text-align: center; margin: 0 0 24px; font-size: clamp(22px, 4.5vw, 30px); font-weight: 800; color: var(--green-deep); letter-spacing: -.3px; }
 .rev-grid { display: grid; gap: 14px; }
@@ -116,7 +118,7 @@ img { display: block; max-width: 100%; }
 .rev-item { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
 
 /* ===== Footer ===== */
-.shop-foot { max-width: 1080px; margin: 0 auto; padding: 44px 16px 110px; text-align: center; }
+.shop-foot { max-width: 1400px; margin: 0 auto; padding: 44px 16px 110px; text-align: center; }
 .shop-foot .since { font-size: clamp(26px, 6vw, 40px); font-weight: 900; color: var(--green-deep); margin: 0 0 14px; letter-spacing: -.5px; line-height: 1.2; }
 .shop-foot .info { color: var(--muted); font-size: 15px; margin: 0; line-height: 1.8; font-weight: 500; }
 
