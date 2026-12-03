@@ -612,14 +612,22 @@ select.mini-input { width: auto; }
 .online-card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .online-card-head select { padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); font-size: 14px; }
 .online-card-body { display: flex; gap: 18px; padding-top: 12px; flex-wrap: wrap; }
-.online-customer { width: 340px; flex: none; }
+.online-customer { width: 400px; flex: none; }
 .online-weigh { flex: 1; min-width: 320px; }
 .online-sec-title { font-size: 12px; font-weight: 800; letter-spacing: .4px; color: #8a97a3; margin-bottom: 8px; }
 .online-note { background: #fff8e1; border: 1px solid #ffe082; border-radius: 8px; padding: 8px 10px; margin-top: 8px; font-size: 13px; }
 .online-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .btn-zalo { background: #0068ff; color: #fff; }
 .btn-zalo:hover { background: #0057d8; }
-.online-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+/* Bảng cân: cột cố định theo colgroup để cột Sản phẩm không giãn rộng
+   (trước đây table width:100% + layout auto nên cột Sản phẩm ôm hết chỗ
+   thừa, tạo khoảng trống lớn giữa tên món và cột Khách đặt). Bảng chỉ rộng
+   bằng tổng các cột, để dành chỗ cho cột thông tin khách. */
+.online-table { width: auto; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
+.online-table col.col-product { width: 300px; }
+.online-table col.col-ordered { width: 96px; }
+.online-table col.col-actual { width: 150px; }
+.online-table col.col-total { width: 130px; }
 .online-table th, .online-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
 .online-table th.num, .online-table td.num { text-align: right; }
 /* Ô cân/phí ship phải HẸP như ảnh mẫu. Dùng tiền tố .online-card input để
@@ -647,6 +655,12 @@ select.mini-input { width: auto; }
 @media (max-width: 900px) {
   .online-stats { grid-template-columns: repeat(2, 1fr); }
   .online-customer { width: 100%; }
+  /* Điện thoại: bảng cân giãn full-width, cột chia theo % cho vừa màn hình. */
+  .online-table { width: 100%; }
+  .online-table col.col-product { width: 38%; }
+  .online-table col.col-ordered { width: 18%; }
+  .online-table col.col-actual { width: 24%; }
+  .online-table col.col-total { width: 20%; }
 }
 .stat-value { display: block; font-size: 26px; font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; }
 .stat-sub.amber { color: #b7791f; font-weight: 700; }

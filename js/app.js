@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v113-dev";
+const APP_VERSION = "v114-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1913,7 +1913,7 @@ function onlineOrderCardHTML(o) {
       <td><b>${esc(it.name)}</b><br><span class="muted">${fmt(it.price)}đ / ${esc(it.unit || "")}</span></td>
       <td class="num">${DB.roundQty(it.qty)} ${esc(it.unit || "")}</td>
       <td class="num">${isPending
-        ? `<input class="online-actual" type="number" min="0" step="${step}" value="${DB.roundQty(q)}" data-order="${esc(o.id)}" data-item="${idx}" aria-label="Số lượng thực tế ${esc(it.name)}"><br><span class="muted">${esc(it.unit || "")}</span>`
+        ? `<input class="online-actual" type="number" min="0" step="${step}" value="${DB.roundQty(q)}" data-order="${esc(o.id)}" data-item="${idx}" aria-label="Số lượng thực tế ${esc(it.name)}"> <span class="muted">${esc(it.unit || "")}</span>`
         : `${DB.roundQty(q)} ${esc(it.unit || "")}`}</td>
       <td class="num"><b data-line-total="${esc(o.id)}-${idx}">${fmt(lineTotal)}đ</b></td>
     </tr>`;
@@ -1949,6 +1949,7 @@ function onlineOrderCardHTML(o) {
       <div class="online-weigh">
         <div class="online-sec-title">CÂN SỐ LƯỢNG THỰC TẾ &amp; TÍNH PHÍ SHIP <span class="muted" style="float:right">Nhập số cân thực tế để tự động tính tiền</span></div>
         <table class="online-table">
+          <colgroup><col class="col-product"><col class="col-ordered"><col class="col-actual"><col class="col-total"></colgroup>
           <thead><tr><th>Sản phẩm</th><th class="num">Khách đặt</th><th class="num">SL / Cân thực tế</th><th class="num">Thành tiền</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
