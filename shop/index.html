@@ -128,7 +128,8 @@ img { display: block; max-width: 100%; }
 /* ===== Modal (bottom sheet trên điện thoại) ===== */
 .shop-modal { position: fixed; inset: 0; z-index: 50; background: rgba(22,36,26,.55); display: flex; align-items: flex-end; justify-content: center; }
 .shop-modal[hidden] { display: none; }
-.sheet { background: #fff; width: 100%; max-width: 560px; max-height: 92vh; max-height: 92dvh; overflow-y: auto; border-radius: 20px 20px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+.sheet { background: #fff; width: 100%; max-width: 560px; max-height: 92vh; max-height: 92dvh; overflow-y: auto; overscroll-behavior: contain; border-radius: 20px 20px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+body.modal-open { overflow: hidden; }
 @media (min-width: 720px) { .shop-modal { align-items: center; padding: 20px; } .sheet { border-radius: 20px; } }
 .sheet h2 { margin: 0 0 4px; font-size: 19px; font-weight: 800; color: var(--green-deep); }
 .sheet .muted { color: var(--muted); font-size: 13.5px; }

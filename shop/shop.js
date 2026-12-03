@@ -287,6 +287,7 @@
       </div>
       <button class="btn btn-primary" type="button" id="dAdd">Thêm vào giỏ</button>`;
     $("#detailModal").hidden = false;
+    syncBodyLock();
     const upd = () => { $("#dQty").textContent = `${fmtQty(detailQty)} ${esc(p.unit)}`; };
     $("#dMinus").onclick = () => { detailQty = roundQty(Math.max(step, detailQty - step)); upd(); };
     $("#dPlus").onclick = () => { detailQty = roundQty(Math.min(Number(p.stock) || 0, detailQty + step)); upd(); };
@@ -360,17 +361,26 @@
   function openCart() {
     renderCartLines();
     $("#cartModal").hidden = false;
+    syncBodyLock();
   }
 
   // ---------- Đặt đơn ----------
-  function closeModal(id) { $("#" + id).hidden = true; }
+  // Khoa cuon man hinh chinh khi co modal mo (dien thoai): vuot trong
+  // sheet gio hang / chi tiet mon khong duoc keo theo trang sau lung.
+  // overscroll-behavior: contain (CSS .sheet) chan vuot tran bien tren/duoi
+  // cua sheet; overflow:hidden tren body chan cuon nen. Dong het modal thi mo lai.
+  function syncBodyLock() {
+    const anyOpen = [...document.querySelectorAll(".shop-modal")].some((m) => !m.hidden);
+    document.body.classList.toggle("modal-open", anyOpen);
+  }
+  function closeModal(id) { $("#" + id).hidden = true; syncBodyLock(); }
   // Đóng modal: dùng ủy quyền (delegation) vì nút ✕ của chi tiết món được
   // tạo động trong openDetail — gắn trực tiếp lúc tải trang sẽ không bắt được nó.
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-close]");
     if (b) closeModal(b.dataset.close);
   });
-  document.querySelectorAll(".shop-modal").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) m.hidden = true; }));
+  document.querySelectorAll(".shop-modal").forEach((m) => m.addEventListener("click", (e) => { if (e.target === m) { m.hidden = true; syncBodyLock(); } }));
   // Chọn phương thức nhận hàng / thanh toán (kiểu pill).
   document.querySelectorAll(".radio-pill").forEach((pill) => (pill.onclick = () => {
     const group = pill.parentElement;
@@ -435,6 +445,7 @@
       closeModal("cartModal");
       $("#successCode").textContent = code;
       $("#successModal").hidden = false;
+      syncBodyLock();
       $("#coName").value = ""; $("#coPhone").value = ""; $("#coAddress").value = ""; $("#coNote").value = "";
     } catch (e) {
       console.error("Đặt đơn thất bại:", e);
