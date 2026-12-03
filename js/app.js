@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v116-dev";
+const APP_VERSION = "v117-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2026,7 +2026,7 @@ async function transferOnlineOrderToPOS(id) {
     notify("Không đủ hàng để chuyển qua POS: " + short.join("; ") + ".");
     return;
   }
-  if (!await confirmBox("Chuyển đơn qua POS", `Chuyển đơn ${o.code} (${fmt(total)}đ) qua POS để in và giao hàng cho ${o.customerName}? Kho sẽ trừ khi bấm LƯU & IN ở POS.`)) return;
+  if (!await confirmBox("Chuyển đơn qua POS", `Chuyển đơn ${o.code} (${fmt(total)}đ) qua POS để in và giao hàng cho ${o.customerName}? Kho sẽ trừ khi bấm LƯU & IN ở POS.`, "Chuyển", "btn-primary")) return;
   // Tìm khách theo SĐT; chưa có thì tạo mới để đơn POS gắn đúng khách.
   const phoneDigits = String(o.customerPhone || "").replace(/\D/g, "");
   let customer = db.customers.find((c) => String(c.phone || "").replace(/\D/g, "") === phoneDigits && phoneDigits);
