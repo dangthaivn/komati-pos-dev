@@ -34,6 +34,12 @@ img { display: block; max-width: 100%; }
   .brand-name { font-size: 25px; }
   .brand-tag { font-size: 13.5px; }
 }
+/* Máy tính: logo + tên + giới thiệu căn giữa header, giỏ hàng ở phải — lấp khoảng trống giữa. */
+@media (min-width: 720px) {
+  .head-inner { display: grid; grid-template-columns: 1fr auto 1fr; }
+  .brand { grid-column: 2; }
+  .cart-btn { grid-column: 3; justify-self: end; margin-left: 0; }
+}
 /* Điện thoại: giỏ hàng thu gọn thành 1 icon (ẩn chữ "Giỏ hàng") để không che logo. */
 @media (max-width: 719px) {
   .cart-btn .cart-label { display: none; }
