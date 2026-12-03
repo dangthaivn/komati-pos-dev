@@ -110,10 +110,24 @@
     const tag = [s.tagline1, s.tagline2].filter((x) => x && String(x).trim()).join(" - ");
     if (tag) { const t = $("#shopTag"); if (t) t.textContent = tag; }
     if (Array.isArray(s.reviews)) {
+      // Màu nền mặc định của 3 avatar (khớp HTML) — dùng khi không có ảnh.
+      const revColors = ["#43a047", "#0288d1", "#ec407a"];
       s.reviews.forEach((r, i) => {
         if (!r) return;
         const nm = $("#revName" + i); if (nm && r.name) nm.textContent = r.name;
         const tx = $("#revText" + i); if (tx && r.text) tx.textContent = "“" + r.text + "”";
+        // Có ảnh khách hàng thì hiện ảnh, không có thì hiện viết tắt như cũ.
+        const av = $("#revAvt" + i);
+        if (av) {
+          if (r.avatar) {
+            av.innerHTML = `<img src="${esc(r.avatar)}" alt="">`;
+            av.style.background = "transparent";
+          } else {
+            const initials = String(r.name || "?").replace(/^(Chị|Anh|Cô|Chú|Bác)\s+/i, "").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "?";
+            av.textContent = initials;
+            av.style.background = revColors[i % 3];
+          }
+        }
       });
     }
   }

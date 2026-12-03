@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v107-dev";
+const APP_VERSION = "v108-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2361,22 +2361,66 @@ async function renderShopSettings() {
     renderShopSettings();
   };
 
-  // --- Đánh giá từ khách hàng (3 ô: tên + nội dung) ---
+  // --- Đánh giá từ khách hàng (3 ô: ảnh + tên + nội dung) ---
   const reviewsList = $("#shopReviewsList");
   if (reviewsList) {
     const cur = (Array.isArray(settings.reviews) && settings.reviews.length ? settings.reviews : SHOP_SETTINGS_DEFAULTS.reviews).slice(0, 3);
     reviewsList.innerHTML = cur.map((r, i) => `<div class="shop-review-edit">
-      <div class="shop-review-head">Đánh giá ${i + 1} <span class="muted">★★★★★</span></div>
-      <input id="shopRevName${i}" type="text" autocomplete="off" placeholder="Tên khách" value="${esc(r.name || "")}">
+      <div class="shop-review-row">
+        <div class="shop-review-ava">
+          <div class="shop-review-thumb" id="shopRevThumb${i}">${r.avatar ? `<img src="${esc(r.avatar)}" alt="Ảnh khách hàng"><button type="button" class="shop-review-del" data-del-rev="${i}" title="Xóa ảnh">✕</button>` : `<span class="shop-review-ph">🖼️</span>`}</div>
+          <label class="shop-text-btn" for="shopRevImg${i}" style="cursor:pointer">Tải ảnh lên</label>
+          <input id="shopRevImg${i}" type="file" accept="image/*" hidden>
+          <input id="shopRevAvatar${i}" type="hidden" value="${esc(r.avatar || "")}">
+        </div>
+        <div class="shop-review-id">
+          <div class="shop-review-head">Đánh giá ${i + 1} <span class="muted">★★★★★</span></div>
+          <input id="shopRevName${i}" type="text" autocomplete="off" placeholder="Tên khách" value="${esc(r.name || "")}">
+        </div>
+      </div>
       <textarea id="shopRevText${i}" rows="2" placeholder="Nội dung đánh giá">${esc(r.text || "")}</textarea>
     </div>`).join("");
+    // Tải ảnh khách hàng: resize nhỏ (256px) rồi hiện ngay ở ô vuông; bấm ✕ để xóa.
+    const bindRevDel = (i) => {
+      const del = reviewsList.querySelector(`[data-del-rev="${i}"]`);
+      if (del) del.onclick = () => {
+        const hid = $("#shopRevAvatar" + i);
+        if (hid) hid.value = "";
+        const thumb = $("#shopRevThumb" + i);
+        if (thumb) thumb.innerHTML = `<span class="shop-review-ph">🖼️</span>`;
+      };
+    };
+    [0, 1, 2].forEach((i) => {
+      const fileInput = $("#shopRevImg" + i);
+      if (fileInput) fileInput.onchange = async () => {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) return;
+        try {
+          const dataUrl = await resizeShopImage(f, 256, 0.85);
+          const hid = $("#shopRevAvatar" + i);
+          if (hid) hid.value = dataUrl;
+          const thumb = $("#shopRevThumb" + i);
+          if (thumb) {
+            thumb.innerHTML = `<img src="${esc(dataUrl)}" alt="Ảnh khách hàng"><button type="button" class="shop-review-del" data-del-rev="${i}" title="Xóa ảnh">✕</button>`;
+            bindRevDel(i);
+          }
+        } catch (e) { console.error(e); notify("Tải ảnh chưa xong, thử ảnh khác."); }
+        fileInput.value = "";
+      };
+      bindRevDel(i);
+    });
   }
   const reviewsSave = $("#shopReviewsSaveBtn");
   if (reviewsSave) reviewsSave.onclick = async () => {
-    const reviews = [0, 1, 2].map((i) => ({
-      name: ($("#shopRevName" + i) ? $("#shopRevName" + i).value.trim() : "") || SHOP_SETTINGS_DEFAULTS.reviews[i].name,
-      text: ($("#shopRevText" + i) ? $("#shopRevText" + i).value.trim() : "") || SHOP_SETTINGS_DEFAULTS.reviews[i].text,
-    }));
+    const reviews = [0, 1, 2].map((i) => {
+      const avatar = $("#shopRevAvatar" + i) ? $("#shopRevAvatar" + i).value.trim() : "";
+      const rev = {
+        name: ($("#shopRevName" + i) ? $("#shopRevName" + i).value.trim() : "") || SHOP_SETTINGS_DEFAULTS.reviews[i].name,
+        text: ($("#shopRevText" + i) ? $("#shopRevText" + i).value.trim() : "") || SHOP_SETTINGS_DEFAULTS.reviews[i].text,
+      };
+      if (avatar) rev.avatar = avatar;
+      return rev;
+    });
     await saveShopSettings({ reviews }, "Đã lưu đánh giá.");
     renderShopSettings();
   };
@@ -2426,8 +2470,10 @@ function renderWebShopPreview(db, settings, defaults) {
     <h2>Khách hàng nói gì về Farm Plus</h2>
     <div class="pv-rev-grid">${reviews.map((r, i) => {
       const initials = String(r.name || "?").replace(/^(Chị|Anh|Cô|Chú|Bác)\s+/i, "").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "?";
+      // Có ảnh khách hàng thì hiện ảnh, không có thì hiện viết tắt như cũ.
+      const avt = r.avatar ? `<span class="pv-rev-avt"><img src="${esc(r.avatar)}" alt=""></span>` : `<span class="pv-rev-avt" style="background:${revColors[i % 3]}">${esc(initials)}</span>`;
       return `<div class="pv-rev-card">
-        <div class="pv-rev-top"><span class="pv-rev-avt" style="background:${revColors[i % 3]}">${esc(initials)}</span><span><span class="pv-rev-name">${esc(r.name || "")}</span><span class="pv-rev-stars">★★★★★</span></span></div>
+        <div class="pv-rev-top">${avt}<span><span class="pv-rev-name">${esc(r.name || "")}</span><span class="pv-rev-stars">★★★★★</span></span></div>
         <p class="pv-rev-text">“${esc(r.text || "")}”</p>
       </div>`;
     }).join("")}</div>

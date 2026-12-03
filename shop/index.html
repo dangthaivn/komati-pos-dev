@@ -105,7 +105,8 @@ img { display: block; max-width: 100%; }
 @media (min-width: 720px) { .rev-grid { grid-template-columns: repeat(3, 1fr); } }
 .rev-card { background: #fbfdfb; border: 1px solid var(--line); border-radius: 18px; padding: 18px; }
 .rev-top { display: flex; align-items: center; gap: 11px; margin-bottom: 10px; }
-.rev-avt { width: 46px; height: 46px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 17px; color: #fff; }
+.rev-avt { width: 46px; height: 46px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 17px; color: #fff; overflow: hidden; }
+.rev-avt img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .rev-name { font-weight: 700; font-size: 14.5px; }
 .rev-stars { color: var(--gold); font-size: 14px; letter-spacing: 1px; }
 .rev-text { font-size: 14px; color: #33413a; margin: 0; }
@@ -213,7 +214,7 @@ img { display: block; max-width: 100%; }
     <div class="rev-grid">
       <div class="rev-card">
         <div class="rev-top">
-          <div class="rev-avt" style="background:#43a047">LA</div>
+          <div class="rev-avt" id="revAvt0" style="background:#43a047">LA</div>
           <div><div class="rev-name" id="revName0">Chị Lan Anh</div><div class="rev-stars">★★★★★</div></div>
         </div>
         <p class="rev-text" id="revText0">“Trái cây tươi, đóng gói cẩn thận, giao đúng hẹn. Mình đặt giỏ quà biếu sếp, ai cũng khen đẹp và ngon.”</p>
@@ -221,7 +222,7 @@ img { display: block; max-width: 100%; }
       </div>
       <div class="rev-card">
         <div class="rev-top">
-          <div class="rev-avt" style="background:#0288d1">MT</div>
+          <div class="rev-avt" id="revAvt1" style="background:#0288d1">MT</div>
           <div><div class="rev-name" id="revName1">Anh Minh Tuấn</div><div class="rev-stars">★★★★★</div></div>
         </div>
         <p class="rev-text" id="revText1">“Cherry và nho rất ngon, giá hợp lý. Đặt online tiện, nhân viên gọi xác nhận nhanh, giao trong buổi.”</p>
@@ -229,7 +230,7 @@ img { display: block; max-width: 100%; }
       </div>
       <div class="rev-card">
         <div class="rev-top">
-          <div class="rev-avt" style="background:#ec407a">TH</div>
+          <div class="rev-avt" id="revAvt2" style="background:#ec407a">TH</div>
           <div><div class="rev-name" id="revName2">Chị Thu Hà</div><div class="rev-stars">★★★★★</div></div>
         </div>
         <p class="rev-text" id="revText2">“Mình mua thường xuyên ở đây, trái cây lúc nào cũng tươi. Có hôm hết hàng nhân viên còn gọi báo trước.”</p>
