@@ -928,6 +928,12 @@ async function saveOrder(printAfter) {
         ...(oo ? { items: (oo.items || []).map((it) => ({ ...it, actualQty: onlineActualQty(it) })) } : {}),
       });
       DB.logActivity(`Đơn online ${oo ? oo.code : oid} đã chốt qua POS (${order.code})`, t.total, "🌐");
+      // Cập nhật cache + số báo trên tab ngay: đơn này không còn "chờ xác nhận"
+      // nữa nên số báo phải mất luôn, không chờ vòng quét 30 giây. (Trước đây
+      // chỉ Firestore đổi trạng thái, cache + số báo giữ nguyên nên số báo
+      // vẫn hiện cho tới khi Sếp mở tab hoặc bấm "Đã giao xong".)
+      if (oo) oo.status = "đã xác nhận";
+      if (typeof refreshOnlineBadge === "function") refreshOnlineBadge(oo ? onlineOrdersCache : undefined);
     } catch (e) { console.warn("Đánh dấu đơn online đã xác nhận chưa được:", e); }
   }
   // Lưu xong: bỏ hóa đơn vừa lưu khỏi danh sách tab, chuyển sang hóa đơn
