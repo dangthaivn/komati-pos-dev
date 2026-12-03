@@ -344,7 +344,7 @@
         <div class="thumb">${p.image ? `<img src="${esc(p.image)}" alt="">` : "🖼️"}</div>
         <div class="info">
           <div class="nm">${esc(p.name)}</div>
-          <div class="pr">${fmtMoney(p.price)}đ / ${esc(p.unit)} · ${fmtMoney(p.price * l.qty)}đ</div>
+          <div class="pr">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
         </div>
         <div class="step">
           <button type="button" data-dec="${esc(p.id)}">−</button>
