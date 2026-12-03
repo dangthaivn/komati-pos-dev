@@ -168,7 +168,6 @@
       <div class="body">
         <div class="name">${esc(p.name)}</div>
         <div class="price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
-        <div class="meta">Còn ${fmtQty(p.stock)} ${esc(p.unit)}</div>
         <button class="add" type="button" data-add="${esc(p.id)}">+ Thêm vào giỏ</button>
       </div>
     </div>`;
@@ -264,12 +263,11 @@
       <h2 style="margin-top:12px">${esc(p.name)}</h2>
       <div class="muted">${esc(p.code)} · ${esc(catName(p.categoryId))}</div>
       <div class="detail-price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
-      <div class="muted">Còn ${fmtQty(p.stock)} ${esc(p.unit)} trong kho · Đã có ${cartQty(p.id) ? fmtQty(cartQty(p.id)) + " " + esc(p.unit) + " trong giỏ" : "chưa có trong giỏ"}</div>
+      <div class="muted">${cartQty(p.id) ? "Đã có " + fmtQty(cartQty(p.id)) + " " + esc(p.unit) + " trong giỏ" : "Chưa có trong giỏ"}</div>
       <div class="qty-row">
         <button class="step" type="button" id="dMinus">−</button>
         <span class="qv" id="dQty">${fmtQty(detailQty)} ${esc(p.unit)}</span>
         <button class="step" type="button" id="dPlus">+</button>
-        <span class="muted" style="font-size:13px">Tối đa ${fmtQty(p.stock)} ${esc(p.unit)}</span>
       </div>
       <button class="btn btn-primary" type="button" id="dAdd">Thêm vào giỏ</button>`;
     $("#detailModal").hidden = false;

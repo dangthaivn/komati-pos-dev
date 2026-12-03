@@ -220,7 +220,7 @@
           <div class="card shop-edit-card">
             <h3>Ảnh bìa</h3>
             <img id="shopHeroThumb" class="shop-thumb-lg" alt="Ảnh bìa hiện tại">
-            <div class="shop-edit-col">
+            <div class="shop-btn-row">
               <label class="btn btn-outline" for="shopHeroFile" style="cursor:pointer">📷 Tải ảnh bìa mới</label>
               <input id="shopHeroFile" type="file" accept="image/*" hidden>
               <button id="shopHeroResetBtn" class="btn btn-ghost" type="button">↩ Về ảnh mặc định</button>
@@ -228,34 +228,42 @@
           </div>
           <div class="card shop-edit-card">
             <h3>Logo</h3>
-            <img id="shopLogoThumb" class="shop-thumb" alt="Logo hiện tại">
-            <div class="shop-edit-col">
-              <label class="btn btn-outline" for="shopLogoFile" style="cursor:pointer">📷 Tải logo mới</label>
-              <input id="shopLogoFile" type="file" accept="image/*" hidden>
-              <button id="shopLogoResetBtn" class="btn btn-ghost" type="button">↩ Về logo mặc định</button>
+            <div class="shop-logo-row">
+              <img id="shopLogoThumb" class="shop-thumb" alt="Logo hiện tại">
+              <div class="shop-edit-col">
+                <label class="btn btn-outline" for="shopLogoFile" style="cursor:pointer">📷 Tải logo mới</label>
+                <input id="shopLogoFile" type="file" accept="image/*" hidden>
+                <button id="shopLogoResetBtn" class="btn btn-ghost" type="button">↩ Về logo mặc định</button>
+              </div>
             </div>
           </div>
           <div class="card shop-edit-card">
             <h3>Slogan</h3>
-            <div class="shop-edit-col">
+            <div class="shop-form-row">
               <label for="shopSlogan1">Dòng 1</label>
               <input id="shopSlogan1" type="text" autocomplete="off">
-              <label for="shopSlogan2" style="margin-top:6px">Dòng 2</label>
-              <input id="shopSlogan2" type="text" autocomplete="off">
-              <button id="shopSloganSaveBtn" class="btn btn-primary" type="button" style="margin-top:8px">Lưu slogan</button>
             </div>
+            <div class="shop-form-row">
+              <label for="shopSlogan2">Dòng 2</label>
+              <input id="shopSlogan2" type="text" autocomplete="off">
+            </div>
+            <button id="shopSloganSaveBtn" class="btn btn-primary" type="button" style="margin-top:6px">Lưu slogan</button>
           </div>
           <div class="card shop-edit-card">
             <h3>Tên &amp; câu giới thiệu</h3>
-            <div class="shop-edit-col">
+            <div class="shop-form-row">
               <label for="shopStoreName">Tên cửa hàng</label>
               <input id="shopStoreName" type="text" autocomplete="off">
-              <label for="shopTagline1" style="margin-top:6px">Câu giới thiệu — dòng 1</label>
-              <input id="shopTagline1" type="text" autocomplete="off">
-              <label for="shopTagline2" style="margin-top:6px">Câu giới thiệu — dòng 2</label>
-              <input id="shopTagline2" type="text" autocomplete="off">
-              <button id="shopBrandSaveBtn" class="btn btn-primary" type="button" style="margin-top:8px">Lưu tên &amp; giới thiệu</button>
             </div>
+            <div class="shop-form-row">
+              <label for="shopTagline1">Giới thiệu 1</label>
+              <input id="shopTagline1" type="text" autocomplete="off">
+            </div>
+            <div class="shop-form-row">
+              <label for="shopTagline2">Giới thiệu 2</label>
+              <input id="shopTagline2" type="text" autocomplete="off">
+            </div>
+            <button id="shopBrandSaveBtn" class="btn btn-primary" type="button" style="margin-top:6px">Lưu tên &amp; giới thiệu</button>
           </div>
           <div class="card shop-edit-card">
             <h3>Nhóm hàng — thứ tự hiển thị trên web</h3>

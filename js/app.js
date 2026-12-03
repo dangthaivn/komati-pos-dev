@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v102-dev";
+const APP_VERSION = "v103-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2365,10 +2365,8 @@ async function renderShopSettings() {
     const cur = (Array.isArray(settings.reviews) && settings.reviews.length ? settings.reviews : SHOP_SETTINGS_DEFAULTS.reviews).slice(0, 3);
     reviewsList.innerHTML = cur.map((r, i) => `<div class="shop-review-edit">
       <div class="shop-review-head">Đánh giá ${i + 1} <span class="muted">★★★★★</span></div>
-      <label for="shopRevName${i}">Tên khách</label>
-      <input id="shopRevName${i}" type="text" autocomplete="off" value="${esc(r.name || "")}">
-      <label for="shopRevText${i}" style="margin-top:6px">Nội dung</label>
-      <textarea id="shopRevText${i}" rows="2">${esc(r.text || "")}</textarea>
+      <input id="shopRevName${i}" type="text" autocomplete="off" placeholder="Tên khách" value="${esc(r.name || "")}">
+      <textarea id="shopRevText${i}" rows="2" placeholder="Nội dung đánh giá">${esc(r.text || "")}</textarea>
     </div>`).join("");
   }
   const reviewsSave = $("#shopReviewsSaveBtn");
@@ -2414,8 +2412,7 @@ function renderWebShopPreview(db, settings, defaults) {
       <div class="pv-grid">${items.map((p) => `<div class="pv-card">
         <div class="pv-thumb">${p.image ? `<img src="${esc(p.image)}" alt="">` : "🖼️"}</div>
         <div class="pv-body"><div class="pv-name">${esc(p.name)}</div>
-        <div class="pv-price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div>
-        <div class="pv-meta">Còn ${fmtQty(p.stock)} ${esc(p.unit)}</div></div>
+        <div class="pv-price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div></div>
       </div>`).join("")}</div>
     </section>`;
   }
