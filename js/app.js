@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v110-dev";
+const APP_VERSION = "v111-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1886,13 +1886,14 @@ function renderOnlineStats(list) {
   if (!el) return;
   const today = list.filter(onlineIsToday);
   const pending = today.filter((o) => o.status === "chờ xác nhận").length;
-  const confirmed = today.filter((o) => o.status === "đã xác nhận").length;
+  // "Đơn hủy" đếm TẤT CẢ đơn đã hủy (không chỉ hôm nay) — đúng như ảnh mẫu.
+  const cancelled = list.filter((o) => o.status === "đã hủy").length;
   const done = today.filter((o) => o.status === "hoàn thành").length;
   const revenue = today.filter((o) => o.status === "đã xác nhận" || o.status === "hoàn thành")
     .reduce((s, o) => s + (Number(o.total) || onlineActualTotal(o)), 0);
   el.innerHTML = `
     <div class="stat-card"><div class="stat-label">Chờ gọi chốt đơn (Hôm nay)</div><div class="stat-value">${pending}</div><div class="stat-sub amber">Cần xử lý ngay</div></div>
-    <div class="stat-card"><div class="stat-label">Đã chốt &amp; Đang giao (Hôm nay)</div><div class="stat-value">${confirmed}</div><div class="stat-sub blue">Đang soạn/Ship</div></div>
+    <div class="stat-card"><div class="stat-label">Đơn hủy</div><div class="stat-value">${cancelled}</div></div>
     <div class="stat-card"><div class="stat-label">Đơn hoàn thành (Hôm nay)</div><div class="stat-value">${done}</div><div class="stat-sub green">Thành công</div></div>
     <div class="stat-card"><div class="stat-label">Doanh thu (Hôm nay)</div><div class="stat-value">${fmt(revenue)}đ</div><div class="stat-sub">Đơn online</div></div>`;
 }
