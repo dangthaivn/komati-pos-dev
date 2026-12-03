@@ -517,12 +517,10 @@ select.mini-input { width: auto; }
   .modal-card .si-lotrow .si-lot-label { flex: 1 1 100%; max-width: none; }
 }
 
-/* ===== Tab "Web bán online": hàng loại hàng + công tắc hiển thị/ẩn ===== */
-.shop-cat-row { display: flex; align-items: center; gap: 12px; padding: 13px 4px; border-bottom: 1px solid var(--line); }
-.shop-cat-name { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; }
-.shop-cat-state { font-size: 13px; font-weight: 700; white-space: nowrap; }
-.shop-cat-state.on { color: var(--green-dark); }
-.shop-cat-state.off { color: var(--muted); }
+/* ===== Tab "Cài đặt Website": hàng nhóm hàng + công tắc hiển thị/ẩn ===== */
+.shop-cat-row { display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-bottom: 1px solid var(--line); }
+.shop-cat-row:last-child { border-bottom: 0; }
+.shop-cat-name { flex: 1; min-width: 0; font-weight: 700; font-size: 14px; }
 .switch { position: relative; display: inline-block; width: 52px; height: 30px; flex: none; cursor: pointer; }
 .switch input { opacity: 0; width: 0; height: 0; }
 .switch .slider { position: absolute; inset: 0; background: #cbd5cb; border-radius: 999px; transition: background .2s ease; }
@@ -530,11 +528,11 @@ select.mini-input { width: auto; }
 .switch input:checked + .slider { background: var(--green); }
 .switch input:checked + .slider::before { transform: translateX(22px); }
 
-/* ===== Tab "Web bán hàng": xem trước + chỉnh sửa giao diện ===== */
+/* ===== Tab "Cài đặt Website": xem trước + chỉnh sửa giao diện ===== */
 .shop-preview-wrap { border: 1px solid var(--line); border-radius: 16px; overflow: hidden; margin: 0 0 16px; background: #fff; }
 .shop-preview-wrap iframe { display: block; width: 100%; height: 640px; border: 0; }
-.shop-edit-card { margin-bottom: 16px; }
-.shop-edit-card h3 { margin: 0 0 12px; font-size: 17px; }
+.shop-edit-card { margin-bottom: 10px; }
+.shop-edit-card h3 { margin: 0 0 8px; font-size: 15px; }
 .shop-edit-row { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 12px; flex-wrap: wrap; }
 .shop-edit-col { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .shop-edit-col label { font-weight: 700; font-size: 13px; }
@@ -554,10 +552,15 @@ select.mini-input { width: auto; }
   .shop-preview-wrap iframe { height: 520px; }
 }
 
-/* ===== Tab "Web bán hàng": cột trái + xem trước trực tiếp ===== */
+/* ===== Tab "Cài đặt Website": cột trái + xem trước trực tiếp ===== */
 .webshop-editor { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 16px; }
-.webshop-controls { width: 320px; flex: none; }
-.webshop-controls .shop-edit-card { margin-bottom: 12px; }
+.webshop-controls { width: 340px; flex: none; }
+.webshop-controls .shop-edit-card { margin-bottom: 10px; padding: 12px 14px; }
+.webshop-controls .shop-edit-card h3 { font-size: 15px; margin-bottom: 8px; }
+/* Công tắc trong cột cài đặt: nhỏ gọn hơn để hàng nhóm hàng không bị dài. */
+.webshop-controls .switch { width: 44px; height: 26px; }
+.webshop-controls .switch .slider::before { width: 20px; height: 20px; left: 3px; top: 3px; }
+.webshop-controls .switch input:checked + .slider::before { transform: translateX(18px); }
 .webshop-preview { flex: 1; min-width: 0; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; background: #faf9f6; }
 .pv-hero { position: relative; min-height: 260px; display: flex; align-items: center; justify-content: center; text-align: center; background-color: #eef4ea; background-size: cover; background-position: center 50%; padding: 28px 16px; cursor: grab; touch-action: none; user-select: none; }
 .pv-hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(250,249,246,.28) 0%, rgba(250,249,246,.04) 45%, rgba(250,249,246,.38) 100%); }
@@ -624,8 +627,9 @@ select.mini-input { width: auto; }
 .stat-sub.blue { color: #1565c0; font-weight: 700; }
 .stat-sub.green { color: #2e7d32; font-weight: 700; }
 
-/* ===== Tab "Web bán hàng": sửa đánh giá + xem trước đánh giá ===== */
-.shop-review-edit { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+/* ===== Tab "Cài đặt Website": sửa đánh giá + xem trước đánh giá ===== */
+.shop-review-edit { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin-bottom: 8px; }
+.shop-review-edit:last-child { margin-bottom: 0; }
 .shop-review-head { font-weight: 800; font-size: 14px; margin-bottom: 8px; }
 .shop-review-edit label { font-weight: 700; font-size: 13px; display: block; margin-bottom: 4px; }
 .shop-review-edit input[type="text"], .shop-review-edit textarea { width: 100%; }

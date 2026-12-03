@@ -57,7 +57,7 @@
         <button class="nav-tab" data-view="products" type="button">Hàng hóa</button>
         <button class="nav-tab" data-view="orders" type="button">Đơn hàng</button>
         <button class="nav-tab" data-view="onlineOrders" type="button">Đơn online <span id="onlineBadge" class="badge badge-red" hidden>0</span></button>
-        <button class="nav-tab" data-view="shopSettings" type="button">Web bán hàng</button>
+        <button class="nav-tab" data-view="shopSettings" type="button">Cài đặt Website</button>
         <button class="nav-tab" data-view="customers" type="button">Khách hàng</button>
         <button class="nav-tab" data-view="employees" type="button">Nhân viên</button>
         <button class="nav-tab" data-view="cashbook" type="button">Sổ quỹ</button>
@@ -207,15 +207,15 @@
     <!-- ===== WEB BÁN HÀNG (chỉnh sửa giao diện trang bán hàng) ===== -->
     <section id="view-shopSettings" class="view" hidden>
       <div class="page-head">
-        <h2>Web bán hàng</h2>
+        <h2>Cài đặt Website</h2>
         <div class="period-picker">
           <a class="btn btn-outline" href="./shop/" target="_blank" rel="noopener">🌐 Mở trang bán hàng</a>
         </div>
       </div>
-      <p class="muted">Chỉnh giao diện web bán hàng gửi khách. Cột trái để tải ảnh và sửa nội dung; khung xem trước bên phải hiện đúng như khách thấy — bấm nút 📷 ở góc ảnh bìa/logo để đổi ảnh ngay tại chỗ, kéo ảnh bìa lên/xuống để chỉnh vị trí hiển thị. Chỉ Quản trị mới thấy mục này.</p>
+      <p class="muted">Chỉnh nội dung và hiển thị của trang web bán hàng. Cột trái là các mục chỉnh sửa, khung bên phải xem trước đúng như khách thấy. Chỉ Quản trị mới thấy mục này.</p>
 
       <div class="webshop-editor">
-        <!-- Cột trái: điều khiển -->
+        <!-- Cột trái: toàn bộ mục chỉnh sửa -->
         <aside class="webshop-controls">
           <div class="card shop-edit-card">
             <h3>Ảnh bìa</h3>
@@ -224,7 +224,6 @@
               <label class="btn btn-outline" for="shopHeroFile" style="cursor:pointer">📷 Tải ảnh bìa mới</label>
               <input id="shopHeroFile" type="file" accept="image/*" hidden>
               <button id="shopHeroResetBtn" class="btn btn-ghost" type="button">↩ Về ảnh mặc định</button>
-              <p class="muted" style="margin:4px 0 0">Mẹo: kéo ảnh bìa trong khung xem trước để chỉnh vị trí hiển thị.</p>
             </div>
           </div>
           <div class="card shop-edit-card">
@@ -258,25 +257,20 @@
               <button id="shopBrandSaveBtn" class="btn btn-primary" type="button" style="margin-top:10px">Lưu tên &amp; giới thiệu</button>
             </div>
           </div>
+          <div class="card shop-edit-card">
+            <h3>Đánh giá từ khách hàng</h3>
+            <div id="shopReviewsList"></div>
+            <button id="shopReviewsSaveBtn" class="btn btn-primary" type="button">Lưu đánh giá</button>
+          </div>
+          <div class="card shop-edit-card">
+            <h3>Nhóm hàng — thứ tự hiển thị trên web</h3>
+            <p class="muted" style="margin:0 0 4px">↑ ↓ đổi vị trí nhóm · tắt công tắc để ẩn nhóm khỏi web.</p>
+            <div id="shopCatList"></div>
+          </div>
         </aside>
 
         <!-- Khung xem trước trực tiếp (đúng như khách thấy) -->
         <div class="webshop-preview" id="webshopPreview"></div>
-      </div>
-
-      <!-- Đánh giá từ khách hàng -->
-      <div class="card shop-edit-card">
-        <h3>Đánh giá từ khách hàng</h3>
-        <p class="muted">Sửa tên và nội dung 3 ô đánh giá hiển thị trên trang bán hàng.</p>
-        <div id="shopReviewsList"></div>
-        <button id="shopReviewsSaveBtn" class="btn btn-primary" type="button">Lưu đánh giá</button>
-      </div>
-
-      <!-- Loại hàng: thứ tự + hiển thị/ẩn -->
-      <div class="card shop-edit-card">
-        <h3>Loại hàng — thứ tự hiển thị trên web</h3>
-        <p class="muted">Bấm ↑ ↓ để đổi vị trí nhóm trên trang bán. Tắt công tắc thì ẩn cả nhóm khỏi web.</p>
-        <div id="shopCatList"></div>
       </div>
     </section>
 
