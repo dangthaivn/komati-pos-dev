@@ -646,6 +646,12 @@ select.mini-input { width: auto; }
 #view-onlineOrders .period-picker .online-date-select { flex: 1; min-width: 0; }
 #view-onlineOrders .period-picker .btn { display: inline-flex; align-items: center; justify-content: center; }
 .online-icon-btn { flex: none; width: 40px; padding: 0 !important; font-size: 18px; }
+/* Nút "Mở trang bán hàng" cho nhân viên ở tab Đơn online (v131-dev):
+   máy tính hiện đủ chữ; điện thoại chỉ còn icon 🌐 vuông 40px. */
+@media (max-width: 720px) {
+  #view-onlineOrders #onlineShopLinkBtn { flex: none; width: 40px; padding: 0 !important; font-size: 18px; }
+  #view-onlineOrders .online-shop-label { display: none; }
+}
 .online-date-select { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 12px; font-size: 14px; cursor: pointer; }
 .online-filters .btn:disabled { opacity: .45; cursor: default; }
 .online-card-head .online-select { width: 17px; height: 17px; accent-color: #2e7d32; cursor: pointer; vertical-align: -3px; }

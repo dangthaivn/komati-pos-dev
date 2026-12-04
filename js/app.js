@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v130-dev";
+const APP_VERSION = "v131-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2340,6 +2340,8 @@ const ONLINE_BELLS = {
   long: { label: "Dài (2 tiếng ×3)", notes: [784, 1047, 784, 1047, 784, 1047] },
   triple: { label: "3 nốt (Sol–Đô–Mi ×2)", notes: [784, 1047, 1319, 784, 1047, 1319] },
 };
+// Âm lượng chuông báo đơn mới (v131-dev: 0.4, tăng từ 0.25 cho to hơn 1 xí).
+const ONLINE_BELL_GAIN = 0.4;
 const ONLINE_BELL_DEFAULT = "long";
 function getOnlineBell() {
   const k = (DB.get().settings || {}).onlineBell;
@@ -2359,7 +2361,7 @@ function playNewOrderSound() {
       osc.type = "sine";
       osc.frequency.value = freq;
       gain.gain.setValueAtTime(0.0001, ctx.currentTime + delay);
-      gain.gain.exponentialRampToValueAtTime(0.25, ctx.currentTime + delay + 0.03);
+      gain.gain.exponentialRampToValueAtTime(ONLINE_BELL_GAIN, ctx.currentTime + delay + 0.03);
       gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + delay + 0.28);
       osc.connect(gain); gain.connect(ctx.destination);
       osc.start(ctx.currentTime + delay);
@@ -2369,7 +2371,11 @@ function playNewOrderSound() {
 }
 // Đồng bộ ô chọn chuông ở đầu tab Đơn online: chỉ Quản trị mới thấy;
 // nhân viên chỉ thấy nút "Thử chuông" (nghe thử kiểu chuông đang chọn).
+// Nút "Mở trang bán hàng" thì ngược lại: chỉ nhân viên mới thấy (Quản trị
+// đã có nút này trong tab Cài đặt Website) — v131-dev.
 function syncOnlineBellSelect() {
+  const shopBtn = $("#onlineShopLinkBtn");
+  if (shopBtn) shopBtn.style.display = isAdminUser() ? "none" : "";
   const sel = $("#onlineBellSelect");
   if (!sel) return;
   sel.hidden = !isAdminUser();
