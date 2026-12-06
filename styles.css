@@ -655,8 +655,10 @@ select.mini-input { width: auto; }
 .pv-group-head h2 { margin: 0; font-size: 20px; font-weight: 800; color: #173d1b; }
 .pv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
 .pv-card { background: #fff; border: 1px solid #e9e6df; border-radius: 16px; overflow: hidden; }
-.pv-thumb { aspect-ratio: 1; background: #f2f7f0; display: flex; align-items: center; justify-content: center; font-size: 28px; }
-.pv-thumb img { width: 100%; height: 100%; object-fit: cover; }
+/* Ảnh món hàng trong xem trước (v140-dev): contain để hiện đủ sản phẩm,
+   không cắt; nền trắng cho phần trống. */
+.pv-thumb { aspect-ratio: 1; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+.pv-thumb img { width: 100%; height: 100%; object-fit: contain; }
 .pv-body { padding: 10px 12px 12px; }
 /* Cài đặt Website: hàng nút + hàng form gọn — nhãn trái, ô nhập phải (như ảnh mẫu). */
 .shop-btn-row { display: flex; gap: 8px; align-items: center; flex-wrap: nowrap; }
