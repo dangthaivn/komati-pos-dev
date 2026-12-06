@@ -154,25 +154,6 @@ body.modal-open { overflow: hidden; }
 .cart-line { display: flex; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); align-items: center; }
 .cart-line .thumb { width: 58px; height: 58px; flex: none; border-radius: 12px; background: #f4f8f2; display: flex; align-items: center; justify-content: center; font-size: 26px; overflow: hidden; }
 .cart-line .thumb img { width: 100%; height: 100%; object-fit: cover; }
-/* Hiệu ứng nhẹ (v142-dev): thẻ món hiện dần khi vẽ lại (mở web, tìm kiếm,
-   đổi nhóm), món sau trễ hơn món trước một chút; rê chuột (máy tính) thì thẻ
-   nhấc lên nhẹ. Tắt hết khi người dùng bật giảm chuyển động. */
-.shop-grid .card { animation: cardIn .35s ease backwards; }
-.shop-grid .card:nth-child(2) { animation-delay: .04s; }
-.shop-grid .card:nth-child(3) { animation-delay: .08s; }
-.shop-grid .card:nth-child(4) { animation-delay: .12s; }
-.shop-grid .card:nth-child(5) { animation-delay: .16s; }
-.shop-grid .card:nth-child(6) { animation-delay: .2s; }
-.shop-grid .card:nth-child(7) { animation-delay: .24s; }
-.shop-grid .card:nth-child(8) { animation-delay: .28s; }
-@keyframes cardIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@media (hover: hover) { .shop-grid .card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(60,90,40,.14); } }
-@media (prefers-reduced-motion: reduce) { .shop-grid .card { animation: none; } }
-/* Hình Lottie (v142-dev): quả dâu tây chạy bộ, đứng góc trái dưới, chỉ để
-   vui mắt. Không chặn bấm (pointer-events none), dưới cửa sổ chi tiết/giỏ. */
-#shopMascot { position: fixed; left: 10px; bottom: 12px; z-index: 40; width: 76px; height: 76px; pointer-events: none; }
-@media (max-width: 720px) { #shopMascot { width: 56px; height: 56px; left: 6px; bottom: 8px; } }
-@media (prefers-reduced-motion: reduce) { #shopMascot { display: none; } }
 .cart-line .info { flex: 1; min-width: 0; }
 .cart-line .nm { font-weight: 700; font-size: 14px; }
 .cart-line .pr { color: var(--muted); font-size: 13px; }
@@ -328,10 +309,7 @@ body.modal-open { overflow: hidden; }
   </div>
 </div>
 
-<!-- Con sâu 2D (v141-dev): bò theo món mới, 3 mặt theo trạng thái. -->
-<div id="shopMascot" aria-hidden="true"></div>
 <div id="shopToast"></div>
-<script src="vendor/lottie.min.js"></script>
 <script src="shop.js"></script>
 </body>
 </html>

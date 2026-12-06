@@ -476,18 +476,4 @@
   $("#cartBtn").onclick = openCart;
   $("#coSubmit").onclick = submitOrder;
   if (initFirebase()) { loadShopSettings(); loadShop(); }
-
-  // Hình Lottie (v142-dev): quả dâu tây chạy bộ ở góc trái dưới, chỉ để vui
-  // mắt. Lỗi Lottie (mạng, file hỏng) thì web vẫn bán hàng bình thường.
-  if (window.lottie) {
-    try {
-      window.lottie.loadAnimation({
-        container: document.getElementById("shopMascot"),
-        renderer: "svg",
-        loop: true,
-        autoplay: true,
-        path: "lottie-mascot.json",
-      });
-    } catch (e) { /* bỏ qua, không chặn web */ }
-  }
 })();
