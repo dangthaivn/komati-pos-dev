@@ -154,6 +154,41 @@ body.modal-open { overflow: hidden; }
 .cart-line { display: flex; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--line); align-items: center; }
 .cart-line .thumb { width: 58px; height: 58px; flex: none; border-radius: 12px; background: #f4f8f2; display: flex; align-items: center; justify-content: center; font-size: 26px; overflow: hidden; }
 .cart-line .thumb img { width: 100%; height: 100%; object-fit: cover; }
+/* Con sâu 2D (v141-dev): bò theo món mới, 3 mặt — sáng mắt há miệng khi
+   thấy món mới (.spotted), quyết tâm lúc bò (.crawling), thèm thuồng khi
+   tới nơi bám khung ảnh (.hungry). SVG + CSS thuần, không tải thêm gì.
+   z-index 40: trên thẻ hàng, dưới modal (z 50) nên mở chi tiết/giỏ thì
+   modal che mất nó; pointer-events none nên không chặn bấm mua hàng. */
+#shopWorm { position: fixed; left: 6px; top: 50%; z-index: 40; width: 64px; pointer-events: none; opacity: 0; transform: translateY(-50%) scale(.7); transition: top .65s cubic-bezier(.45,0,.35,1), left .65s cubic-bezier(.45,0,.35,1), opacity .35s ease; will-change: top, left; }
+#shopWorm.on { opacity: 1; transform: translateY(-50%) scale(1); }
+#shopWorm svg { display: block; width: 100%; height: auto; overflow: visible; }
+#shopWorm .worm-bob { animation: wormBob 2.2s ease-in-out infinite; }
+@keyframes wormBob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
+#shopWorm .antenna { transform-box: fill-box; transform-origin: 50% 100%; animation: wormWig 2.2s ease-in-out infinite; }
+@keyframes wormWig { 0%,100% { transform: rotate(-4deg); } 50% { transform: rotate(5deg); } }
+#shopWorm.crawling .worm-bob { animation: wormCrawl .45s ease-in-out infinite; }
+@keyframes wormCrawl { 0%,100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-4px) rotate(2deg); } }
+/* 3 cái miệng — chỉ hiện 1 cái theo trạng thái (mặc định: cười thèm thuồng). */
+#shopWorm .mouth-open, #shopWorm .mouth-flat { display: none; }
+#shopWorm.spotted .mouth-smile, #shopWorm.spotted .mouth-flat { display: none; }
+#shopWorm.spotted .mouth-open { display: block; }
+#shopWorm.crawling .mouth-smile, #shopWorm.crawling .mouth-open { display: none; }
+#shopWorm.crawling .mouth-flat { display: block; }
+/* Mắt sáng khi thấy món mới: con ngươi to ra + tia sáng; lông mày quyết tâm
+   chỉ hiện lúc bò; nước miếng chỉ chảy lúc thèm thuồng. */
+#shopWorm .pupil { transform-box: fill-box; transform-origin: center; transition: transform .2s ease; }
+#shopWorm .spark { display: none; }
+#shopWorm.spotted .pupil { transform: scale(1.35); }
+#shopWorm.spotted .spark { display: block; }
+#shopWorm .brows { display: none; }
+#shopWorm.crawling .brows { display: block; }
+#shopWorm .drool { opacity: 0; }
+#shopWorm.hungry .drool { opacity: .95; animation: wormDrool 2.4s ease-in-out infinite; }
+@keyframes wormDrool { 0%,100% { transform: translateY(0); } 50% { transform: translateY(2px); } }
+@media (max-width: 720px) { #shopWorm { width: 52px; left: 2px; } }
+@media (prefers-reduced-motion: reduce) {
+  #shopWorm, #shopWorm .worm-bob, #shopWorm .antenna, #shopWorm.hungry .drool { animation: none; transition: none; }
+}
 .cart-line .info { flex: 1; min-width: 0; }
 .cart-line .nm { font-weight: 700; font-size: 14px; }
 .cart-line .pr { color: var(--muted); font-size: 13px; }
@@ -309,6 +344,35 @@ body.modal-open { overflow: hidden; }
   </div>
 </div>
 
+<!-- Con sâu 2D (v141-dev): bò theo món mới, 3 mặt theo trạng thái. -->
+<div id="shopWorm" class="hungry" aria-hidden="true"><svg viewBox="0 0 120 64" xmlns="http://www.w3.org/2000/svg">
+<g class="worm-bob">
+<ellipse cx="22" cy="56" rx="4" ry="2.4" fill="#558b2f" opacity=".55"/>
+<ellipse cx="42" cy="55" rx="4" ry="2.4" fill="#558b2f" opacity=".55"/>
+<ellipse cx="62" cy="54" rx="4" ry="2.4" fill="#558b2f" opacity=".55"/>
+<ellipse cx="86" cy="52" rx="4" ry="2.4" fill="#558b2f" opacity=".55"/>
+<circle cx="22" cy="46" r="10" fill="#7cb342" stroke="#558b2f" stroke-width="1.3" stroke-opacity=".45"/>
+<circle cx="42" cy="44" r="11.5" fill="#8bc34a" stroke="#558b2f" stroke-width="1.3" stroke-opacity=".45"/>
+<circle cx="62" cy="42" r="12.5" fill="#9ccc65" stroke="#558b2f" stroke-width="1.3" stroke-opacity=".45"/>
+<circle cx="86" cy="38" r="14" fill="#aed581" stroke="#558b2f" stroke-width="1.3" stroke-opacity=".45"/>
+<g class="antenna"><path d="M80 25 Q76 15 70 13" fill="none" stroke="#558b2f" stroke-width="2" stroke-linecap="round"/><circle cx="70" cy="13" r="2.6" fill="#558b2f"/></g>
+<g class="antenna"><path d="M90 24 Q91 14 97 11" fill="none" stroke="#558b2f" stroke-width="2" stroke-linecap="round"/><circle cx="97" cy="11" r="2.6" fill="#558b2f"/></g>
+<g class="brows" stroke="#33691e" stroke-width="2" stroke-linecap="round"><path d="M77 25 L86 28"/><path d="M100 25 L91 28"/></g>
+<circle cx="82" cy="33" r="5" fill="#fff"/>
+<circle cx="94" cy="33" r="5" fill="#fff"/>
+<circle class="pupil" cx="84.5" cy="33" r="2.6" fill="#263238"/>
+<circle class="pupil" cx="96.5" cy="33" r="2.6" fill="#263238"/>
+<circle cx="85.5" cy="31.5" r="1" fill="#fff"/>
+<circle cx="97.5" cy="31.5" r="1" fill="#fff"/>
+<path class="spark" d="M82 20 L83.4 23.6 L87 25 L83.4 26.4 L82 30 L80.6 26.4 L77 25 L80.6 23.6 Z" fill="#ffeb3b"/>
+<path class="spark" d="M94 20 L95.4 23.6 L99 25 L95.4 26.4 L94 30 L92.6 26.4 L89 25 L92.6 23.6 Z" fill="#ffeb3b"/>
+<circle cx="76" cy="39" r="2.8" fill="#f48fb1" opacity=".6"/>
+<path class="mouth-smile" d="M84 43 Q89 47 95 43" fill="none" stroke="#33691e" stroke-width="2" stroke-linecap="round"/>
+<ellipse class="mouth-open" cx="89.5" cy="44.5" rx="4" ry="5" fill="#8d3b2f"/>
+<path class="mouth-flat" d="M84 44 L95 44" stroke="#33691e" stroke-width="2" stroke-linecap="round"/>
+<path class="drool" d="M96 47 q3 5 0 7 q-3 -2 0 -7" fill="#4fc3f7"/>
+</g>
+</svg></div>
 <div id="shopToast"></div>
 <script src="shop.js"></script>
 </body>

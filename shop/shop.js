@@ -269,6 +269,82 @@
     }));
   }
 
+  // ---------- Con sâu 2D bò theo món mới (v141-dev) ----------
+  // 3 mặt: thấy món mới thì mắt sáng há miệng (.spotted) → bò tới với mặt
+  // quyết tâm (.crawling) → tới nơi, khách dừng cuộn (0,9s không có món
+  // mới) thì bám khung ảnh, mặt thèm thuồng (.hungry). Chỉ dùng
+  // IntersectionObserver + CSS, không nghe scroll liên tục, không tải gì.
+  const wormEl = $("#shopWorm");
+  const visibleCards = new Set();
+  let wormStarted = false;
+  let wormFaceTimer = null;
+  let wormSettleTimer = null;
+  function wormThumbRect(card) {
+    const t = card.querySelector(".thumb");
+    return (t || card).getBoundingClientRect();
+  }
+  function moveWormTo(card, first) {
+    if (!wormEl) return;
+    const r = wormThumbRect(card);
+    // Bám vào khung ảnh: đầu sâu chạm mép trái khung (chừa ~1/3 thân đè lên
+    // khung); trên điện thoại khung sát mép màn hình thì sâu đè lên mép
+    // khung một chút thay vì trôi ra ngoài màn hình.
+    const w = wormEl.offsetWidth || 64;
+    const left = Math.max(2, r.left - w * 0.7);
+    // Kẹp theo chiều dọc để sâu không chui dưới thanh tiêu đề dính trên đầu
+    // (header + thanh công cụ ~134px) hay trôi khỏi đáy màn hình.
+    const y = Math.max(150, Math.min(innerHeight - 70, r.top + r.height / 2));
+    wormEl.style.left = left + "px";
+    wormEl.style.top = y + "px";
+    wormEl.classList.add("on");
+    if (first) { wormEl.classList.add("hungry"); return; }
+    // Thấy món mới: mắt sáng + há miệng, rồi bò tới với mặt quyết tâm.
+    wormEl.classList.remove("hungry");
+    wormEl.classList.add("spotted");
+    clearTimeout(wormFaceTimer);
+    wormFaceTimer = setTimeout(() => {
+      wormEl.classList.remove("spotted");
+      wormEl.classList.add("crawling");
+    }, 450);
+    // Khách dừng cuộn (0,9s không có món mới) thì chuyển sang mặt thèm thuồng.
+    clearTimeout(wormSettleTimer);
+    wormSettleTimer = setTimeout(() => {
+      wormEl.classList.remove("spotted", "crawling");
+      wormEl.classList.add("hungry");
+    }, 900);
+  }
+  const wormIO = ("IntersectionObserver" in window) ? new IntersectionObserver((entries) => {
+    let entered = null;
+    for (const en of entries) {
+      if (en.isIntersecting) { visibleCards.add(en.target); entered = en.target; }
+      else visibleCards.delete(en.target);
+    }
+    if (!wormEl) return;
+    if (!visibleCards.size) { wormEl.classList.remove("on"); return; }
+    if (!wormStarted) {
+      wormStarted = true;
+      // Mở web lần đầu: đậu ở món đầu tiên trong số các món đang thấy.
+      const first = [...visibleCards].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0];
+      moveWormTo(first, true);
+    } else if (entered) {
+      moveWormTo(entered, false);
+    }
+  }, { threshold: 0.4 }) : null;
+  function trackWormCards() {
+    if (!wormIO || !wormEl) return;
+    wormIO.disconnect();
+    visibleCards.clear();
+    const cards = document.querySelectorAll("#shopGroups .card");
+    cards.forEach((c) => wormIO.observe(c));
+    wormStarted = false;
+    if (!cards.length) wormEl.classList.remove("on");
+  }
+  if (wormEl && "MutationObserver" in window) {
+    // Nhóm hàng vẽ lại (tìm kiếm, đổi nhóm, xem thêm) thì gắn lại quan sát
+    // vào các thẻ mới; sâu tự đậu lại ở món đầu đang thấy.
+    new MutationObserver(() => trackWormCards()).observe($("#shopGroups"), { childList: true, subtree: true });
+  }
+
   // ---------- Chi tiết món ----------
   function openDetail(id) {
     const p = prodById(id);
