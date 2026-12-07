@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v144-dev";
+const APP_VERSION = "v145-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2766,11 +2766,16 @@ const shopPreviewExpanded = new Set();
 // xem trước — Lên đầu / Lên trên 1 bậc / Xuống dưới 1 bậc. Viết lại
 // shopOrder = 0,1,2,... cho các món còn hàng của nhóm (như đổi vị trí
 // nhóm hàng). Trả về {moved, name, newIdx}; không đổi được thì moved=false.
-async function moveShopProduct(pid, catId, mode) {
+// Danh sách món của 1 nhóm theo đúng thứ tự web (dùng chung cho nút ↑ ↓
+// và kéo thả) — món hết hàng không lên web nên không có trong danh sách.
+function shopGroupList(catId) {
   const db = DB.get();
-  const list = sortByShopOrder(
+  return sortByShopOrder(
     db.products.filter((p) => p.categoryId === catId && shopStockOk(p)),
     (a, b) => String(b.code || "").localeCompare(String(a.code || "")));
+}
+async function moveShopProduct(pid, catId, mode) {
+  const list = shopGroupList(catId);
   const idx = list.findIndex((p) => p.id === pid);
   if (idx < 0) return { moved: false };
   const p = list[idx];
@@ -2779,6 +2784,19 @@ async function moveShopProduct(pid, catId, mode) {
   else if (mode === "up") { if (idx === 0) return { moved: false }; const t = list[idx - 1]; list[idx - 1] = list[idx]; list[idx] = t; newIdx = idx - 1; }
   else if (mode === "down") { if (idx === list.length - 1) return { moved: false }; const t = list[idx + 1]; list[idx + 1] = list[idx]; list[idx] = t; newIdx = idx + 1; }
   else return { moved: false };
+  await reorderShopItems("products", list);
+  return { moved: true, name: p.name, newIdx };
+}
+// Kéo thả: đưa món tới vị trí newIdx trong cùng nhóm (newIdx tính trên
+// danh sách đầy đủ của nhóm, đã trừ món đang kéo). Cùng đường lưu với nút.
+async function moveShopProductTo(pid, catId, newIdx) {
+  const list = shopGroupList(catId);
+  const idx = list.findIndex((p) => p.id === pid);
+  if (idx < 0) return { moved: false };
+  const p = list[idx];
+  newIdx = Math.max(0, Math.min(list.length - 1, newIdx));
+  if (newIdx === idx) return { moved: false };
+  list.splice(newIdx, 0, list.splice(idx, 1)[0]);
   await reorderShopItems("products", list);
   return { moved: true, name: p.name, newIdx };
 }
@@ -2801,6 +2819,9 @@ function renderWebShopPreview(db, settings, defaults) {
   const cats = sortByShopOrder(db.categories.filter((c) => c.shopVisible !== false), (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "vi"));
   const fmtMoney = (n) => Math.round(Number(n) || 0).toLocaleString("vi-VN");
   const fmtQty = (q) => DB.roundQty(q).toLocaleString("vi-VN", { maximumFractionDigits: 3 });
+  // Kéo thả chỉ có trên máy tính có chuột (hover + pointer fine) — điện thoại
+  // giữ nút ↑ ↓ vì kéo bằng tay dễ nhầm với vuốt cuộn trang.
+  const canDrag = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   let groupsHtml = "";
   for (const c of cats) {
     // allItems = toàn bộ món còn hàng của nhóm (đúng thứ tự shop thật);
@@ -2815,7 +2836,7 @@ function renderWebShopPreview(db, settings, defaults) {
       <div class="pv-group-head"><h2>${esc(c.name)}</h2><div class="gcount">${allItems.length} món còn hàng</div></div>
       <div class="pv-grid">${items.map((p) => {
         const idx = allItems.findIndex((q) => q.id === p.id);
-        return `<div class="pv-card">
+        return `<div class="pv-card" ${canDrag ? `draggable="true" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}"` : ""}>
         <div class="pv-thumb">${p.image ? `<img src="${esc(p.image)}" alt="">` : "🖼️"}</div>
         <div class="pv-body"><div class="pv-name">${esc(p.name)}</div>
         <div class="pv-move">
@@ -2824,6 +2845,7 @@ function renderWebShopPreview(db, settings, defaults) {
           <button class="pv-mv" type="button" data-mv="down" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}" ${idx === allItems.length - 1 ? "disabled" : ""} title="Xuống dưới 1 bậc">↓ Xuống dưới</button>
         </div>
         <div class="pv-price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div></div>
+        ${canDrag ? `<span class="pv-grip" title="Kéo để đổi vị trí trong nhóm">⋮⋮</span>` : ""}
       </div>`;
       }).join("")}</div>
       ${allItems.length > 8 && !expanded ? `<div class="pv-more-wrap"><button class="pv-more" type="button" data-pv-more="${esc(c.id)}">Xem thêm ${allItems.length - 8} món ↓</button></div>` : ""}
@@ -2876,6 +2898,52 @@ function renderWebShopPreview(db, settings, defaults) {
     notify(`Đã đổi vị trí “${res.name}”.`);
     renderShopSettings();
   }));
+
+  // Kéo thả đổi vị trí món trong cùng nhóm (v145-dev, chỉ chuột — xem canDrag
+  // ở trên). Thả trước/sau thẻ đích theo nửa trên/dưới của thẻ đó; chỉ nhận
+  // thả trong cùng nhóm, kéo sang nhóm khác không làm gì.
+  if (canDrag) {
+    let dragPid = null, dragCat = null;
+    const clearDropMarks = () => wrap.querySelectorAll(".pv-drop-before,.pv-drop-after,.pv-dragging").forEach((el) => el.classList.remove("pv-drop-before", "pv-drop-after", "pv-dragging"));
+    wrap.querySelectorAll(".pv-card[draggable]").forEach((card) => {
+      card.addEventListener("dragstart", (e) => {
+        dragPid = card.dataset.pid; dragCat = card.dataset.cat;
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", dragPid);
+        card.classList.add("pv-dragging");
+      });
+      card.addEventListener("dragend", () => { dragPid = null; dragCat = null; clearDropMarks(); });
+      card.addEventListener("dragover", (e) => {
+        if (!dragPid || card.dataset.cat !== dragCat || card.dataset.pid === dragPid) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        const rect = card.getBoundingClientRect();
+        const before = (e.clientY - rect.top) < rect.height / 2;
+        card.classList.toggle("pv-drop-before", before);
+        card.classList.toggle("pv-drop-after", !before);
+      });
+      card.addEventListener("dragleave", () => card.classList.remove("pv-drop-before", "pv-drop-after"));
+      card.addEventListener("drop", async (e) => {
+        e.preventDefault();
+        if (!dragPid || card.dataset.cat !== dragCat || card.dataset.pid === dragPid) return;
+        const rect = card.getBoundingClientRect();
+        const before = (e.clientY - rect.top) < rect.height / 2;
+        const list = shopGroupList(dragCat);
+        let targetIdx = list.findIndex((p) => p.id === card.dataset.pid);
+        if (targetIdx < 0) return;
+        if (!before) targetIdx += 1;
+        const fromIdx = list.findIndex((p) => p.id === dragPid);
+        if (fromIdx >= 0 && targetIdx > fromIdx) targetIdx -= 1;
+        const res = await moveShopProductTo(dragPid, dragCat, targetIdx);
+        clearDropMarks();
+        if (!res.moved) return;
+        if (res.newIdx >= 8) shopPreviewExpanded.add(dragCat);
+        DB.logActivity(`Đổi vị trí món “${res.name}” trên web bán hàng`, 0, "🌐");
+        notify(`Đã đổi vị trí “${res.name}”.`);
+        renderShopSettings();
+      });
+    });
+  }
 
   // Kéo ảnh bìa lên/xuống để chỉnh vị trí hiển thị (kiểu Facebook).
   const hero = $("#pvHero");
@@ -3967,9 +4035,20 @@ function buildReceiptHTML(o) {
     <div class="c"><b>${esc(s.receiptTitle || "HÓA ĐƠN BÁN HÀNG")}</b><br>${esc(o.code)} — ${dLabel(o.date)} ${new Date(o.time).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</div>
     ${custLines}
     <hr>
-    <table><thead><tr><th>Mặt hàng</th><th>SL</th><th>Giá</th><th>TT</th></tr></thead>
-    <tbody>${o.items.map((it) => `<tr><td>${esc(it.name)}${it.discount ? `<br><small>Giảm ${fmt(it.discount)}đ</small>` : ""}</td><td>${it.qty}</td><td>${fmt(it.price)}</td><td>${fmt(it.price * it.qty - (it.discount || 0))}</td></tr>`).join("")}</tbody></table>
+    <div class="rc-items">
+    <div class="rc-head"><span>Sản phẩm</span><span>SL</span><span>T.Tiền</span></div>
+    ${o.items.map((it, i) => {
+      const lineTotal = it.price * it.qty - (it.discount || 0);
+      const unitEff = it.qty ? lineTotal / it.qty : it.price;
+      const priceHtml = it.discount ? `${fmt(unitEff)} <s>${fmt(it.price)}</s>` : `${fmt(it.price)}`;
+      return `<div class="rc-item">
+      <div class="rc-name">${i + 1}. ${esc(it.name)}</div>
+      <div class="rc-line"><span class="rc-price">${priceHtml}</span><span class="rc-qty">${it.qty}</span><span class="rc-total">${fmt(lineTotal)}</span></div>
+    </div>`;
+    }).join("")}
+    </div>
     <hr>
+    <div class="r"><span>Số lượng sản phẩm</span><span>${fmtQty(o.items.reduce((a, it) => a + (Number(it.qty) || 0), 0))}</span></div>
     <div class="r"><span>Giảm giá HĐ</span><span>−${fmt(o.discountValue || 0)}</span></div>
     <div class="r"><span>Thu khác (ship)</span><span>${fmt(o.shipping || 0)}</span></div>
     <div class="r" style="font-weight:700;font-size:1.15em"><span>TỔNG TIỀN</span><span>${fmt(st.revenue)}đ</span></div>
