@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v145-dev";
+const APP_VERSION = "v146-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -2836,8 +2836,8 @@ function renderWebShopPreview(db, settings, defaults) {
       <div class="pv-group-head"><h2>${esc(c.name)}</h2><div class="gcount">${allItems.length} món còn hàng</div></div>
       <div class="pv-grid">${items.map((p) => {
         const idx = allItems.findIndex((q) => q.id === p.id);
-        return `<div class="pv-card" ${canDrag ? `draggable="true" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}"` : ""}>
-        <div class="pv-thumb">${p.image ? `<img src="${esc(p.image)}" alt="">` : "🖼️"}</div>
+        return `<div class="pv-card" ${canDrag ? `data-pid="${esc(p.id)}" data-cat="${esc(c.id)}"` : ""}>
+        <div class="pv-thumb" ${canDrag ? `draggable="true" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}" title="Kéo ảnh để đổi vị trí trong nhóm"` : ""}>${p.image ? `<img src="${esc(p.image)}" alt="" draggable="false">` : "🖼️"}</div>
         <div class="pv-body"><div class="pv-name">${esc(p.name)}</div>
         <div class="pv-move">
           <button class="pv-mv" type="button" data-mv="top" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}" ${idx === 0 ? "disabled" : ""} title="Đưa lên đầu nhóm">⤒ Lên đầu</button>
@@ -2845,7 +2845,6 @@ function renderWebShopPreview(db, settings, defaults) {
           <button class="pv-mv" type="button" data-mv="down" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}" ${idx === allItems.length - 1 ? "disabled" : ""} title="Xuống dưới 1 bậc">↓ Xuống dưới</button>
         </div>
         <div class="pv-price">${fmtMoney(p.price)}đ / ${esc(p.unit)}</div></div>
-        ${canDrag ? `<span class="pv-grip" title="Kéo để đổi vị trí trong nhóm">⋮⋮</span>` : ""}
       </div>`;
       }).join("")}</div>
       ${allItems.length > 8 && !expanded ? `<div class="pv-more-wrap"><button class="pv-more" type="button" data-pv-more="${esc(c.id)}">Xem thêm ${allItems.length - 8} món ↓</button></div>` : ""}
@@ -2899,44 +2898,53 @@ function renderWebShopPreview(db, settings, defaults) {
     renderShopSettings();
   }));
 
-  // Kéo thả đổi vị trí món trong cùng nhóm (v145-dev, chỉ chuột — xem canDrag
-  // ở trên). Thả trước/sau thẻ đích theo nửa trên/dưới của thẻ đó; chỉ nhận
-  // thả trong cùng nhóm, kéo sang nhóm khác không làm gì.
+  // Kéo thả đổi vị trí món trong cùng nhóm (v146-dev, chỉ chuột — xem canDrag
+  // ở trên). Tay cầm là ẢNH món (con trỏ bàn tay); tên món và khoảng trống
+  // giữ con trỏ thường. Trong lúc kéo, các thẻ tự dồn xuống nhường chỗ bằng
+  // cách xếp lại trực tiếp trong DOM; thả ngoài nhóm thì về vị trí cũ.
   if (canDrag) {
-    let dragPid = null, dragCat = null;
-    const clearDropMarks = () => wrap.querySelectorAll(".pv-drop-before,.pv-drop-after,.pv-dragging").forEach((el) => el.classList.remove("pv-drop-before", "pv-drop-after", "pv-dragging"));
-    wrap.querySelectorAll(".pv-card[draggable]").forEach((card) => {
-      card.addEventListener("dragstart", (e) => {
-        dragPid = card.dataset.pid; dragCat = card.dataset.cat;
+    let dragPid = null, dragCat = null, dropped = false;
+    wrap.querySelectorAll(".pv-card").forEach((card) => {
+      const thumb = card.querySelector(".pv-thumb");
+      if (!thumb || !thumb.draggable) return;
+      thumb.addEventListener("dragstart", (e) => {
+        dragPid = thumb.dataset.pid; dragCat = thumb.dataset.cat; dropped = false;
         e.dataTransfer.effectAllowed = "move";
         e.dataTransfer.setData("text/plain", dragPid);
+        try { e.dataTransfer.setDragImage(card, 0, 0); } catch (_) {}
         card.classList.add("pv-dragging");
       });
-      card.addEventListener("dragend", () => { dragPid = null; dragCat = null; clearDropMarks(); });
+      thumb.addEventListener("dragend", () => {
+        card.classList.remove("pv-dragging");
+        if (!dropped) renderShopSettings(); // thả ngoài nhóm / hủy kéo: về vị trí cũ
+        dragPid = null; dragCat = null; dropped = false;
+      });
       card.addEventListener("dragover", (e) => {
         if (!dragPid || card.dataset.cat !== dragCat || card.dataset.pid === dragPid) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = "move";
+        // Dồn thẻ đang kéo tới trước/sau thẻ đích theo nửa trên/dưới của thẻ
+        // đích — các thẻ khác tự lùi xuống nhường chỗ ngay trong lúc kéo.
+        const grid = card.parentElement;
+        const dragEl = grid.querySelector(`.pv-card[data-pid="${dragPid}"]`);
+        if (!dragEl) return;
         const rect = card.getBoundingClientRect();
-        const before = (e.clientY - rect.top) < rect.height / 2;
-        card.classList.toggle("pv-drop-before", before);
-        card.classList.toggle("pv-drop-after", !before);
+        if ((e.clientY - rect.top) < rect.height / 2) {
+          if (dragEl.nextElementSibling !== card) grid.insertBefore(dragEl, card);
+        } else {
+          if (dragEl.previousElementSibling !== card) grid.insertBefore(dragEl, card.nextElementSibling);
+        }
       });
-      card.addEventListener("dragleave", () => card.classList.remove("pv-drop-before", "pv-drop-after"));
       card.addEventListener("drop", async (e) => {
         e.preventDefault();
         if (!dragPid || card.dataset.cat !== dragCat || card.dataset.pid === dragPid) return;
-        const rect = card.getBoundingClientRect();
-        const before = (e.clientY - rect.top) < rect.height / 2;
-        const list = shopGroupList(dragCat);
-        let targetIdx = list.findIndex((p) => p.id === card.dataset.pid);
-        if (targetIdx < 0) return;
-        if (!before) targetIdx += 1;
-        const fromIdx = list.findIndex((p) => p.id === dragPid);
-        if (fromIdx >= 0 && targetIdx > fromIdx) targetIdx -= 1;
-        const res = await moveShopProductTo(dragPid, dragCat, targetIdx);
-        clearDropMarks();
-        if (!res.moved) return;
+        dropped = true;
+        const grid = card.parentElement;
+        const order = [...grid.querySelectorAll(".pv-card")].map((el) => el.dataset.pid);
+        const newIdx = order.indexOf(dragPid);
+        if (newIdx < 0) { renderShopSettings(); return; }
+        const res = await moveShopProductTo(dragPid, dragCat, newIdx);
+        if (!res.moved) { renderShopSettings(); return; }
         if (res.newIdx >= 8) shopPreviewExpanded.add(dragCat);
         DB.logActivity(`Đổi vị trí món “${res.name}” trên web bán hàng`, 0, "🌐");
         notify(`Đã đổi vị trí “${res.name}”.`);
