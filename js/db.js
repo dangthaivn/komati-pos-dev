@@ -71,6 +71,7 @@ const DB = (() => {
       customers,
       employees: [], // auth.js sẽ tạo tài khoản admin mặc định
       orders: [],
+      preOrders: [], // đơn khách đặt trước, giao theo ngày hẹn (tab Đơn đặt hàng, v152-dev)
       cashEntries: [],
       stockIns: [],
       stockChecks: [],
@@ -170,7 +171,7 @@ const DB = (() => {
       return true;
     } catch (e) { console.warn("Firebase init lỗi:", e); return false; }
   }
-  const COLS = ["settings", "categories", "products", "customers", "employees", "orders", "cashEntries", "stockIns", "stockChecks", "activity"];
+  const COLS = ["settings", "categories", "products", "customers", "employees", "orders", "preOrders", "cashEntries", "stockIns", "stockChecks", "activity"];
   async function loadFromFirestore() {
     const data = { meta: { version: 1 } };
     // Đọc song song cho nhanh (trước đây đọc tuần tự từng collection nên
@@ -231,7 +232,7 @@ const DB = (() => {
       meta: { version: 1 },
       settings: seed().settings,
       categories: [], products: [], customers: [], employees: [],
-      orders: [], cashEntries: [], stockIns: [], stockChecks: [], activity: [],
+      orders: [], preOrders: [], cashEntries: [], stockIns: [], stockChecks: [], activity: [],
     };
   }
   // Đợi Firebase Auth xác định xong trạng thái đăng nhập (tài khoản đã lưu

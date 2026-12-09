@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v151-dev";
+const APP_VERSION = "v152-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -234,7 +234,7 @@ async function initPushNotifications() {
 }
 $("#logoutBtn").addEventListener("click", () => { Auth.logout(); location.reload(); });
 function applyPermissions() {
-  const map = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
+  const map = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", preOrders: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
   $$(".nav-tab, .bn-tab").forEach((b) => {
     const v = b.dataset.view;
     if (v === "more") return;
@@ -245,13 +245,13 @@ function applyPermissions() {
 /* ---------- Điều hướng ---------- */
 function showView(name) {
   if (name === "more") { openMoreMenu(); return; }
-  const permMap = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
+  const permMap = { dashboard: "dashboard", products: "products", orders: "orders", onlineOrders: "orders", preOrders: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
   if (permMap[name] && !Auth.can(permMap[name])) { notify("Tài khoản này không có quyền xem mục này."); return; }
   currentView = name;
   $$(".view").forEach((v) => (v.hidden = v.id !== "view-" + name));
   $$(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   $$(".bn-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
-  ({ dashboard: renderDashboard, products: renderProducts, orders: renderOrders, onlineOrders: renderOnlineOrders, shopSettings: renderShopSettings, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
+  ({ dashboard: renderDashboard, products: renderProducts, orders: renderOrders, onlineOrders: renderOnlineOrders, preOrders: renderPreOrders, shopSettings: renderShopSettings, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
   // Vào tab Bán hàng trên điện thoại: chỉ hiện phần tìm kiếm hàng hóa.
   if (name === "pos" && typeof setPosMobileView === "function") setPosMobileView("pick");
   window.scrollTo({ top: 0 });
@@ -263,7 +263,7 @@ function openMoreMenu() {
   // Thứ tự trong menu Khác (v130-dev): Khách hàng - Nhân viên - In ấn -
   // Cài đặt Website - Đăng xuất - Kiểm tra bản mới - Đóng. (Đơn online +
   // Sổ quỹ đã ra thanh dưới nên không còn ở đây.)
-  const items = [["customers", "👥 Khách hàng"], ["employees", "👤 Nhân viên"], ["print", "🖨️ In ấn"], ["shopSettings", "Cài đặt Website", "shopSettings"]];
+  const items = [["customers", "👥 Khách hàng"], ["employees", "👤 Nhân viên"], ["preOrders", "📅 Đơn đặt hàng", "orders"], ["print", "🖨️ In ấn"], ["shopSettings", "Cài đặt Website", "shopSettings"]];
   const card = openModal(`<h3>Mục khác</h3><div style="display:grid;gap:8px;margin-top:12px">
     ${items.filter(([v, , perm]) => Auth.can(perm || v)).map(([v, l]) => `<button class="btn btn-outline" data-go="${v}" type="button" style="text-align:left">${l}</button>`).join("")}
     <button class="btn btn-outline" id="moreLogout" type="button" style="text-align:left"><img src="data:image/png;base64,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" class="logout-icon logout-icon-dark" alt=""> Đăng xuất</button>
@@ -3240,6 +3240,310 @@ async function returnOrder(o) {
   await DB.put("orders", o);
   DB.logActivity(`Trả hàng hóa đơn ${o.code}`, orderStats(o).revenue, "↩️");
 }
+
+/* ---------- ĐƠN ĐẶT HÀNG (khách đặt trước, giao theo ngày hẹn) ---------- */
+// Đơn đặt trước nằm ở collection "preOrders" trong DB (xem COLS ở db.js):
+// ngày giao lưu thành trường riêng deliveryDate (ISO "YYYY-MM-DD") — đây
+// là chỗ đầu tiên trong KOMATI có ngày giao thật, không còn ghi ngày giao
+// vào ô ghi chú tự do như trước. Trạng thái: "chưa giao" / "đã giao" /
+// "đã hủy". Nhắc trước ngày giao bằng thông báo đẩy là bước sau (mở rộng
+// hàm checkNewOrders) — bản dev không có thông báo đẩy nên tab này chỉ
+// tô sáng đơn giao hôm nay / ngày mai trong app.
+let preCalYear = new Date().getFullYear();
+let preCalMonth = new Date().getMonth(); // 0-11
+let preSelectedDay = null; // ISO "YYYY-MM-DD" — ngày đang bấm xem trên lịch
+let preFormItems = []; // món trong form Thêm đơn mới: {productId, code, name, qty, price, unit}
+function preOrdersAll() {
+  const list = (DB.get().preOrders || []).slice();
+  list.sort((a, b) => String(a.deliveryDate || "").localeCompare(String(b.deliveryDate || "")) || String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
+  return list;
+}
+function preOrderTotal(o) {
+  return (o.items || []).reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 0), 0);
+}
+function preStatusBadge(s) {
+  return s === "đã giao" ? `<span class="badge badge-green">Đã giao</span>`
+    : s === "đã hủy" ? `<span class="badge badge-red">Đã hủy</span>`
+    : `<span class="badge badge-amber">Chưa giao</span>`;
+}
+// Nhãn nhắc giao: chỉ cho đơn chưa giao. Quá hạn = ngày giao đã qua.
+function preDueBadge(o) {
+  if (o.status !== "chưa giao" || !o.deliveryDate) return "";
+  const t = todayStr();
+  if (o.deliveryDate < t) return ` <span class="badge badge-red">Quá hạn giao</span>`;
+  if (o.deliveryDate === t) return ` <span class="badge badge-red">Giao hôm nay</span>`;
+  const tm = new Date(); tm.setDate(tm.getDate() + 1);
+  if (o.deliveryDate === dstr(tm)) return ` <span class="badge badge-amber">Giao ngày mai</span>`;
+  return "";
+}
+function preOrderRowHTML(o) {
+  const total = preOrderTotal(o);
+  const dep = Number(o.deposit) || 0;
+  const itemsTxt = (o.items || []).map((it) => `${esc(it.name)} × ${DB.roundQty(it.qty)} ${esc(it.unit || "")}`).join(", ");
+  const staff = isStaffUser();
+  return `<tr>
+    <td><b>${esc(o.customerName)}</b>${o.phone ? `<br><span class="muted">${esc(o.phone)}</span>` : ""}</td>
+    <td>${o.deliveryDate ? dLabel(o.deliveryDate) : "—"}${o.deliveryTime ? ` ${esc(o.deliveryTime)}` : ""}${preDueBadge(o)}</td>
+    <td>${esc(itemsTxt) || "—"}</td>
+    <td class="num">${fmt(total)}đ</td>
+    <td class="num">${fmt(dep)}đ</td>
+    <td class="num">${fmt(Math.max(0, total - dep))}đ</td>
+    <td>${preStatusBadge(o.status)}</td>
+    <td style="white-space:nowrap"><button class="link-btn" data-act="view" data-id="${o.id}" type="button">Xem</button>
+    ${o.status === "chưa giao" ? `<button class="link-btn" data-act="done" data-id="${o.id}" type="button">Đã giao</button>
+    <button class="link-btn" data-act="cancel" data-id="${o.id}" type="button" style="color:var(--red)">Hủy</button>` : ""}
+    ${!staff ? `<button class="link-btn" data-act="del" data-id="${o.id}" type="button" style="color:var(--red)">Xóa</button>` : ""}</td></tr>`;
+}
+function renderPreOrders() {
+  const all = preOrdersAll();
+  const kind = $("#prePeriodSelect").value;
+  const custom = $("#prePeriodDate").value;
+  const { from, to } = periodRange(kind, custom);
+  // Ô thời gian lọc theo NGÀY GIAO (không phải ngày tạo đơn).
+  const inRangeList = all.filter((o) => o.deliveryDate && inRange(o.deliveryDate, from, to));
+  const pending = all.filter((o) => o.status === "chưa giao");
+  const t = todayStr();
+  const tm = new Date(); tm.setDate(tm.getDate() + 1);
+  const dueToday = pending.filter((o) => o.deliveryDate === t);
+  const dueTomorrow = pending.filter((o) => o.deliveryDate === dstr(tm));
+  const overdue = pending.filter((o) => o.deliveryDate && o.deliveryDate < t).length;
+  $("#preCount").textContent = inRangeList.length;
+  $("#prePending").textContent = pending.length;
+  $("#preDueToday").textContent = dueToday.length;
+  $("#preDueTomorrow").textContent = dueTomorrow.length;
+  $("#preSummaryNote").textContent = overdue
+    ? `⚠️ Có ${overdue} đơn quá hạn giao chưa xử lý.`
+    : (pending.length ? `${pending.length} đơn đang chờ giao.` : "Không có đơn nào đang chờ giao.");
+  const empty = !inRangeList.length;
+  $("#preTbl").hidden = empty;
+  $("#preEmpty").hidden = !empty;
+  $("#preTable").innerHTML = inRangeList.map(preOrderRowHTML).join("");
+  renderPreCalendar();
+}
+function renderPreCalendar() {
+  const label = $("#preCalLabel");
+  const el = $("#preCalendar");
+  const y = preCalYear, m = preCalMonth;
+  label.textContent = `Tháng ${m + 1}/${y}`;
+  const first = new Date(y, m, 1);
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const startDow = (first.getDay() + 6) % 7; // T2 = 0
+  const byDay = {};
+  for (const o of preOrdersAll()) {
+    if (!o.deliveryDate || o.status === "đã hủy") continue;
+    const [oy, om, od] = o.deliveryDate.split("-").map(Number);
+    if (oy === y && om === m + 1) (byDay[od] = byDay[od] || []).push(o);
+  }
+  const t = todayStr();
+  let cells = "";
+  for (let i = 0; i < startDow; i++) cells += `<div class="pre-cal-cell pre-cal-blank"></div>`;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const list = byDay[d] || [];
+    const isToday = iso === t;
+    const isSel = iso === preSelectedDay;
+    const chips = list.slice(0, 2).map((o) => `<div class="pre-cal-chip">${esc(o.customerName)}${o.status === "đã giao" ? " ✓" : ""}</div>`).join("");
+    const more = list.length > 2 ? `<div class="pre-cal-chip pre-cal-more">+${list.length - 2} đơn nữa</div>` : "";
+    cells += `<button type="button" class="pre-cal-cell${isToday ? " pre-cal-today" : ""}${isSel ? " pre-cal-sel" : ""}" data-day="${iso}">
+      <span class="pre-cal-num">${d}</span>${list.length ? `<span class="pre-cal-count">${list.length} đơn</span>` : ""}${chips}${more}</button>`;
+  }
+  el.innerHTML = `<div class="pre-cal-head"><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span></div>
+    <div class="pre-cal-grid">${cells}</div>`;
+  if (preSelectedDay) renderPreDayDetail();
+}
+function renderPreDayDetail() {
+  const box = $("#preDayDetail");
+  if (!preSelectedDay) { box.hidden = true; box.innerHTML = ""; return; }
+  const list = preOrdersAll().filter((o) => o.deliveryDate === preSelectedDay);
+  box.hidden = false;
+  box.innerHTML = `<div class="card-head" style="margin-top:12px"><h3>Đơn giao ngày ${dLabel(preSelectedDay)}</h3>
+    <button class="btn btn-ghost btn-sm" id="preDayClose" type="button">✕ Đóng</button></div>
+    ${list.length ? `<table class="tbl tbl-fit"><tbody>${list.map(preOrderRowHTML).join("")}</tbody></table>`
+    : `<p class="muted">Không có đơn đặt hàng nào vào ngày này.</p>`}`;
+  $("#preDayClose", box).onclick = () => { preSelectedDay = null; renderPreCalendar(); };
+}
+function openPreOrderView(o) {
+  const total = preOrderTotal(o);
+  const dep = Number(o.deposit) || 0;
+  openModal(`<h3>Đơn đặt hàng — ${esc(o.customerName)}</h3>
+    <p class="muted" style="margin:6px 0 0">Giao ngày ${o.deliveryDate ? dLabel(o.deliveryDate) : "—"}${o.deliveryTime ? " lúc " + esc(o.deliveryTime) : ""} · ${preStatusBadge(o.status)}</p>
+    <table class="tbl tbl-fit" style="margin-top:10px">
+      <thead><tr><th>Món hàng</th><th class="num">Số lượng</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th></tr></thead>
+      <tbody>${(o.items || []).map((it) => `<tr><td>${esc(it.name)}</td><td class="num">${DB.roundQty(it.qty)} ${esc(it.unit || "")}</td><td class="num">${fmt(it.price)}đ</td><td class="num">${fmt(Math.round(it.price * it.qty))}đ</td></tr>`).join("")}</tbody>
+    </table>
+    <div style="text-align:right;margin-top:10px;line-height:1.8">
+      <div>Tổng tiền: <b>${fmt(Math.round(total))}đ</b></div>
+      <div>Đã cọc: <b>${fmt(dep)}đ</b></div>
+      <div>Còn lại: <b>${fmt(Math.max(0, Math.round(total) - dep))}đ</b></div>
+    </div>
+    ${o.phone ? `<p>📞 <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></p>` : ""}
+    ${o.note ? `<p class="muted">Ghi chú: ${esc(o.note)}</p>` : ""}
+    <p class="muted">Người thêm: ${esc(o.createdBy || "—")}${o.createdAt ? " · " + new Date(o.createdAt).toLocaleString("vi-VN") : ""}</p>
+    <div class="modal-actions"><button class="btn btn-outline" type="button" onclick="closeModal()">Đóng</button></div>`, true);
+}
+// --- Form Thêm đơn mới: tìm món theo đa từ khóa (gõ không dấu vẫn ra),
+// giỏ quà/combo vẫn chọn được (khác phiếu nhập kho, giỏ không bị loại).
+function preSearchProducts(q) {
+  if (!String(q || "").trim()) return [];
+  const cats = {};
+  DB.get().categories.forEach((c) => { cats[c.id] = c.name; });
+  return DB.get().products.filter((p) => matchKeywords([p.name, p.code, cats[p.categoryId]], q)).slice(0, 8);
+}
+function preDrawItems() {
+  const box = $("#preItems");
+  box.innerHTML = preFormItems.map((it, i) => {
+    const st = compQtyStep(it.unit);
+    return `<div class="pre-item-row">
+      <span class="pre-item-name">${esc(it.name)}<span class="muted"> · ${fmt(it.price)}đ/${esc(it.unit || "")}</span></span>
+      <span class="pre-item-qty"><input type="number" min="${st.min}" step="${st.step}" value="${it.qty}" data-i="${i}" aria-label="Số lượng ${esc(it.name)}"><span>${esc(it.unit || "")}</span></span>
+      <b class="pre-item-amt">${fmt(Math.round(it.price * it.qty))}đ</b>
+      <button type="button" class="btn btn-ghost btn-sm" data-rm="${i}" style="color:var(--red)" title="Bỏ món">✕</button>
+    </div>`;
+  }).join("") || `<p class="muted">Chưa chọn món nào — gõ tên hoặc mã hàng ở ô trên để thêm.</p>`;
+  $("#preTotal").textContent = fmt(Math.round(preFormItems.reduce((s, it) => s + it.price * it.qty, 0))) + "đ";
+}
+$("#preItemSearch").addEventListener("input", (e) => {
+  const q = e.target.value;
+  const box = $("#preItemResults");
+  const list = preSearchProducts(q);
+  if (!list.length) { box.hidden = true; box.innerHTML = ""; return; }
+  box.hidden = false;
+  box.innerHTML = list.map((p) => `<button type="button" data-pid="${p.id}">${esc(p.name)} <span class="muted">· ${fmt(p.price)}đ/${esc(p.unit || "")}</span></button>`).join("");
+});
+$("#preItemResults").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-pid]");
+  if (!b) return;
+  const p = DB.get().products.find((x) => x.id === b.dataset.pid);
+  if (!p) return;
+  const step = /kg/i.test(p.unit || "") ? 0.1 : 1;
+  const ex = preFormItems.find((it) => it.productId === p.id);
+  if (ex) ex.qty = DB.roundQty(ex.qty + step);
+  else preFormItems.push({ productId: p.id, code: p.code, name: p.name, qty: step, price: p.price, unit: p.unit });
+  $("#preItemSearch").value = "";
+  $("#preItemResults").hidden = true;
+  preDrawItems();
+});
+// Ẩn kết quả tìm khi bấm ra ngoài ô tìm món.
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".pre-item-picker")) { const r = $("#preItemResults"); if (r) r.hidden = true; }
+});
+// Đổi số lượng: chỉ cập nhật thành tiền dòng đó + tạm tính, không vẽ lại
+// cả danh sách (vẽ lại sẽ mất con trỏ đang gõ số).
+$("#preItems").addEventListener("input", (e) => {
+  const inp = e.target.closest("input[data-i]");
+  if (!inp) return;
+  const it = preFormItems[+inp.dataset.i];
+  if (!it) return;
+  it.qty = Math.max(0, parseFloat(inp.value) || 0);
+  const row = inp.closest(".pre-item-row");
+  const amt = row && row.querySelector(".pre-item-amt");
+  if (amt) amt.textContent = fmt(Math.round(it.price * it.qty)) + "đ";
+  $("#preTotal").textContent = fmt(Math.round(preFormItems.reduce((s, x) => s + x.price * x.qty, 0))) + "đ";
+});
+$("#preItems").addEventListener("click", (e) => {
+  const rm = e.target.closest("[data-rm]");
+  if (!rm) return;
+  preFormItems.splice(+rm.dataset.rm, 1);
+  preDrawItems();
+});
+$("#preDeposit").addEventListener("input", () => fmtMoneyField($("#preDeposit")));
+$("#preForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("#preName").value.trim();
+  const date = $("#preDate").value;
+  const items = preFormItems.filter((it) => it.qty > 0).map((it) => ({ productId: it.productId, code: it.code, name: it.name, qty: DB.roundQty(it.qty), price: it.price, unit: it.unit }));
+  if (!name) { notify("Nhập tên khách hàng."); $("#preName").focus(); return; }
+  if (!date) { notify("Chọn ngày giao hàng."); $("#preDate").focus(); return; }
+  if (!items.length) { notify("Chọn ít nhất 1 món cho đơn đặt hàng."); $("#preItemSearch").focus(); return; }
+  const btn = e.target.querySelector("button[type=submit]");
+  btn.disabled = true;
+  try {
+    const total = items.reduce((s, it) => s + it.price * it.qty, 0);
+    const rec = {
+      id: DB.uid("po"),
+      customerName: name,
+      phone: $("#prePhone").value.trim(),
+      items,
+      deliveryDate: date,
+      deliveryTime: $("#preTime").value || "",
+      deposit: readMoneyField($("#preDeposit")),
+      note: $("#preNote").value.trim(),
+      status: "chưa giao",
+      createdAt: new Date().toISOString(),
+      createdBy: Auth.me() ? Auth.me().username : "",
+    };
+    await DB.put("preOrders", rec);
+    DB.logActivity(`Đơn đặt hàng ${name} — giao ${dLabel(date)}`, Math.round(total), "📅");
+    notify(`Đã lưu đơn đặt hàng của ${name} — giao ${dLabel(date)}${rec.deliveryTime ? " lúc " + rec.deliveryTime : ""}.`);
+    e.target.reset();
+    preFormItems = [];
+    preDrawItems();
+    renderPreOrders();
+  } catch (err) {
+    console.error("Lưu đơn đặt hàng lỗi:", err);
+    notify("Lưu đơn chưa được. Kiểm tra mạng rồi thử lại.");
+  } finally {
+    btn.disabled = false;
+  }
+});
+$("#prePeriodSelect").addEventListener("change", (e) => {
+  $("#prePeriodDate").hidden = e.target.value !== "custom";
+  if (e.target.value !== "custom") renderPreOrders();
+});
+$("#prePeriodDate").addEventListener("change", () => renderPreOrders());
+$("#preCalPrev").addEventListener("click", () => {
+  preCalMonth--;
+  if (preCalMonth < 0) { preCalMonth = 11; preCalYear--; }
+  renderPreCalendar();
+});
+$("#preCalNext").addEventListener("click", () => {
+  preCalMonth++;
+  if (preCalMonth > 11) { preCalMonth = 0; preCalYear++; }
+  renderPreCalendar();
+});
+$("#preCalendar").addEventListener("click", (e) => {
+  const cell = e.target.closest("[data-day]");
+  if (!cell) return;
+  preSelectedDay = cell.dataset.day;
+  renderPreCalendar();
+});
+// Nút Xem / Đã giao / Hủy / Xóa trên cả bảng danh sách lẫn chi tiết ngày
+// trên lịch (đều nằm trong #view-preOrders nên dùng chung 1 listener).
+$("#view-preOrders").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-act]");
+  if (!btn) return;
+  const o = (DB.get().preOrders || []).find((x) => x.id === btn.dataset.id);
+  if (!o) return;
+  if (btn.dataset.act === "view") { openPreOrderView(o); return; }
+  if (btn.dataset.act === "done") {
+    if (await confirmBox("Xác nhận đã giao", `Đơn đặt hàng của ${o.customerName} (giao ${dLabel(o.deliveryDate)}) đã giao xong cho khách?`, "Đã giao", "btn-primary")) {
+      o.status = "đã giao";
+      await DB.put("preOrders", o);
+      renderPreOrders();
+      notify("Đã đánh dấu đơn là đã giao.");
+    }
+    return;
+  }
+  if (btn.dataset.act === "cancel") {
+    if (await confirmBox("Hủy đơn đặt hàng", `Hủy đơn đặt hàng của ${o.customerName} (giao ${dLabel(o.deliveryDate)})?`, "Hủy đơn", "btn-danger")) {
+      o.status = "đã hủy";
+      await DB.put("preOrders", o);
+      renderPreOrders();
+      notify("Đã hủy đơn đặt hàng.");
+    }
+    return;
+  }
+  if (btn.dataset.act === "del") {
+    if (await confirmBox("Xóa đơn đặt hàng", `Xóa hẳn đơn đặt hàng của ${o.customerName}?`, "Xóa", "btn-danger")) {
+      await DB.remove("preOrders", o.id);
+      renderPreOrders();
+      notify("Đã xóa đơn đặt hàng.");
+    }
+  }
+});
+// Mặc định: ngày giao = hôm nay; vẽ khung món trống cho form thêm đơn.
+$("#preDate").value = todayStr();
+preDrawItems();
 
 /* ---------- KHÁCH HÀNG & CÔNG NỢ ---------- */
 let customerSel = new Set();
