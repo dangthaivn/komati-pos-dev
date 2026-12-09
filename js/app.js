@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v152-dev";
+const APP_VERSION = "v153-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3251,6 +3251,9 @@ async function returnOrder(o) {
 // tô sáng đơn giao hôm nay / ngày mai trong app.
 let preCalYear = new Date().getFullYear();
 let preCalMonth = new Date().getMonth(); // 0-11
+// Tháng đang chọn ("YYYY-MM") — ô chọn tháng, lịch và danh sách đơn
+// đều dùng chung 1 tháng này, đổi chỗ nào thì 2 chỗ kia đổi theo.
+function preMonthStr() { return `${preCalYear}-${String(preCalMonth + 1).padStart(2, "0")}`; }
 let preSelectedDay = null; // ISO "YYYY-MM-DD" — ngày đang bấm xem trên lịch
 let preFormItems = []; // món trong form Thêm đơn mới: {productId, code, name, qty, price, unit}
 function preOrdersAll() {
@@ -3296,28 +3299,18 @@ function preOrderRowHTML(o) {
 }
 function renderPreOrders() {
   const all = preOrdersAll();
-  const kind = $("#prePeriodSelect").value;
-  const custom = $("#prePeriodDate").value;
-  const { from, to } = periodRange(kind, custom);
-  // Ô thời gian lọc theo NGÀY GIAO (không phải ngày tạo đơn).
-  const inRangeList = all.filter((o) => o.deliveryDate && inRange(o.deliveryDate, from, to));
-  const pending = all.filter((o) => o.status === "chưa giao");
-  const t = todayStr();
-  const tm = new Date(); tm.setDate(tm.getDate() + 1);
-  const dueToday = pending.filter((o) => o.deliveryDate === t);
-  const dueTomorrow = pending.filter((o) => o.deliveryDate === dstr(tm));
-  const overdue = pending.filter((o) => o.deliveryDate && o.deliveryDate < t).length;
-  $("#preCount").textContent = inRangeList.length;
-  $("#prePending").textContent = pending.length;
-  $("#preDueToday").textContent = dueToday.length;
-  $("#preDueTomorrow").textContent = dueTomorrow.length;
-  $("#preSummaryNote").textContent = overdue
-    ? `⚠️ Có ${overdue} đơn quá hạn giao chưa xử lý.`
-    : (pending.length ? `${pending.length} đơn đang chờ giao.` : "Không có đơn nào đang chờ giao.");
-  const empty = !inRangeList.length;
+  const ym = preMonthStr();
+  // Danh sách + lịch đều theo THÁNG đang chọn (lọc theo NGÀY GIAO).
+  const inMonthList = all.filter((o) => o.deliveryDate && o.deliveryDate.slice(0, 7) === ym);
+  // Ngày đang bấm xem trên lịch mà không còn trong tháng đang chọn thì bỏ chọn.
+  if (preSelectedDay && preSelectedDay.slice(0, 7) !== ym) preSelectedDay = null;
+  const ms = $("#preMonthSelect");
+  if (ms && ms.value !== ym) ms.value = ym;
+  $("#preListLabel").textContent = `Tháng ${preCalMonth + 1}/${preCalYear}`;
+  const empty = !inMonthList.length;
   $("#preTbl").hidden = empty;
   $("#preEmpty").hidden = !empty;
-  $("#preTable").innerHTML = inRangeList.map(preOrderRowHTML).join("");
+  $("#preTable").innerHTML = inMonthList.map(preOrderRowHTML).join("");
   renderPreCalendar();
 }
 function renderPreCalendar() {
@@ -3486,20 +3479,23 @@ $("#preForm").addEventListener("submit", async (e) => {
     btn.disabled = false;
   }
 });
-$("#prePeriodSelect").addEventListener("change", (e) => {
-  $("#prePeriodDate").hidden = e.target.value !== "custom";
-  if (e.target.value !== "custom") renderPreOrders();
+// Ô lựa chọn tháng: đổi tháng nào thì lịch + danh sách đổi theo tháng đó.
+$("#preMonthSelect").addEventListener("change", (e) => {
+  const v = e.target.value; // "YYYY-MM"
+  if (!v) return;
+  const [y, m] = v.split("-").map(Number);
+  preCalYear = y; preCalMonth = m - 1;
+  renderPreOrders();
 });
-$("#prePeriodDate").addEventListener("change", () => renderPreOrders());
 $("#preCalPrev").addEventListener("click", () => {
   preCalMonth--;
   if (preCalMonth < 0) { preCalMonth = 11; preCalYear--; }
-  renderPreCalendar();
+  renderPreOrders(); // đồng bộ ngược: ô chọn tháng + danh sách đổi theo
 });
 $("#preCalNext").addEventListener("click", () => {
   preCalMonth++;
   if (preCalMonth > 11) { preCalMonth = 0; preCalYear++; }
-  renderPreCalendar();
+  renderPreOrders(); // đồng bộ ngược: ô chọn tháng + danh sách đổi theo
 });
 $("#preCalendar").addEventListener("click", (e) => {
   const cell = e.target.closest("[data-day]");
@@ -3541,8 +3537,10 @@ $("#view-preOrders").addEventListener("click", async (e) => {
     }
   }
 });
-// Mặc định: ngày giao = hôm nay; vẽ khung món trống cho form thêm đơn.
+// Mặc định: ngày giao = hôm nay, tháng xem = tháng hiện tại; vẽ khung
+// món trống cho form thêm đơn.
 $("#preDate").value = todayStr();
+$("#preMonthSelect").value = preMonthStr();
 preDrawItems();
 
 /* ---------- KHÁCH HÀNG & CÔNG NỢ ---------- */

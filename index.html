@@ -231,14 +231,8 @@
       <div class="page-head">
         <h2>Đơn đặt hàng</h2>
         <div class="period-picker">
-          <select id="prePeriodSelect" aria-label="Lọc đơn đặt hàng theo thời gian">
-            <option value="today" selected>Hôm nay</option>
-            <option value="yesterday">Hôm qua</option>
-            <option value="week">Tuần này</option>
-            <option value="month">Tháng này</option>
-            <option value="custom">Ngày tùy chọn</option>
-          </select>
-          <input id="prePeriodDate" type="date" hidden>
+          <label class="muted" for="preMonthSelect">Tháng</label>
+          <input id="preMonthSelect" type="month" aria-label="Chọn tháng xem đơn đặt hàng">
         </div>
       </div>
       <p class="muted">Khách đặt trước, giao theo ngày hẹn. Đơn giao hôm nay / ngày mai được tô sáng để nhân viên không sót.</p>
@@ -264,30 +258,21 @@
           </form>
         </div>
         <div class="card">
-          <div class="card-head"><h3>Đơn đã đặt</h3></div>
-          <div class="stat-grid stat-grid-2" style="margin-bottom:0">
-            <div class="stat-card"><span class="stat-label">Trong kỳ đã chọn</span><b id="preCount">0</b><span class="stat-sub">đơn đặt trước</span></div>
-            <div class="stat-card"><span class="stat-label">Chưa giao</span><b id="prePending">0</b><span class="stat-sub">đơn</span></div>
-            <div class="stat-card"><span class="stat-label">Giao hôm nay</span><b id="preDueToday">0</b><span class="stat-sub">đơn chưa giao</span></div>
-            <div class="stat-card"><span class="stat-label">Giao ngày mai</span><b id="preDueTomorrow">0</b><span class="stat-sub">đơn chưa giao</span></div>
+          <div class="card-head"><h3>Lịch giao hàng <span id="preCalLabel" class="muted"></span></h3>
+            <span><button id="preCalPrev" class="btn btn-outline btn-sm" type="button">‹ Tháng trước</button>
+            <button id="preCalNext" class="btn btn-outline btn-sm" type="button">Tháng sau ›</button></span>
           </div>
-          <p class="muted" id="preSummaryNote" style="margin:10px 0 0"></p>
+          <div id="preCalendar"></div>
+          <div id="preDayDetail" class="pre-day-detail" hidden></div>
         </div>
       </div>
       <div class="card table-card" style="margin-top:12px">
+        <div class="card-head"><h3>Danh sách đơn trong tháng <span id="preListLabel" class="muted"></span></h3></div>
         <table class="tbl" id="preTbl">
           <thead><tr><th>Khách hàng</th><th>Ngày giao</th><th>Món hàng</th><th class="num">Tổng tiền</th><th class="num">Cọc</th><th class="num">Còn lại</th><th>Trạng thái</th><th></th></tr></thead>
           <tbody id="preTable"></tbody>
         </table>
-        <div id="preEmpty" class="empty-state" hidden>Chưa có đơn đặt hàng nào trong kỳ.</div>
-      </div>
-      <div class="card" style="margin-top:12px">
-        <div class="card-head"><h3>Lịch giao hàng <span id="preCalLabel" class="muted"></span></h3>
-          <span><button id="preCalPrev" class="btn btn-outline btn-sm" type="button">‹ Tháng trước</button>
-          <button id="preCalNext" class="btn btn-outline btn-sm" type="button">Tháng sau ›</button></span>
-        </div>
-        <div id="preCalendar"></div>
-        <div id="preDayDetail" class="pre-day-detail" hidden></div>
+        <div id="preEmpty" class="empty-state" hidden>Chưa có đơn đặt hàng nào trong tháng này.</div>
       </div>
     </section>
 

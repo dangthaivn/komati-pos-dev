@@ -153,7 +153,7 @@ main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
    (margin-left auto đẩy cả nhóm nút + ô ngày về phía phải). */
 #view-cashbook .head-actions { margin-left: auto; }
 .period-picker { display: flex; gap: 8px; align-items: center; }
-.period-picker select, .period-picker input[type=date] { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
+.period-picker select, .period-picker input[type=date], .period-picker input[type=month] { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
 .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
 .toolbar input[type=search], .toolbar select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
 .toolbar input[type=search] { flex: 1; min-width: 200px; }
@@ -865,8 +865,10 @@ select.mini-input { width: auto; }
    không bổ sung tính năng này nên ẩn hẳn. */
 @media (max-width: 720px) { .cat-move { display: none; } }
 
-/* ===== ĐƠN ĐẶT HÀNG (v152-dev) ===== */
-.pre-top { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; align-items: start; }
+/* ===== ĐƠN ĐẶT HÀNG (v153-dev) ===== */
+/* Máy tính: Thêm đơn mới 1/3 — Lịch giao hàng 2/3. Điện thoại: xếp dọc. */
+.pre-top { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; align-items: start; }
+.pre-top > .card { min-width: 0; }
 #view-preOrders .card label { display: block; font-weight: 600; font-size: 14px; margin-top: 10px; }
 #view-preOrders .card label:first-child { margin-top: 0; }
 .pre-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -876,7 +878,7 @@ select.mini-input { width: auto; }
 .pre-search-results button:hover { background: #f8fafc; }
 .pre-items { margin-top: 10px; display: grid; gap: 8px; }
 .pre-item-row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 8px; align-items: center; background: #f8fafc; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
-.pre-item-name { font-size: 14px; font-weight: 600; min-width: 0; }
+.pre-item-name { font-size: 14px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pre-item-qty { display: flex; align-items: center; gap: 4px; }
 .pre-item-qty input { width: 64px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; text-align: right; }
 .pre-item-amt { font-size: 14px; white-space: nowrap; }
