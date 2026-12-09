@@ -870,7 +870,15 @@ select.mini-input { width: auto; }
 .pre-top { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; align-items: start; }
 .pre-top > .card { min-width: 0; }
 #view-preOrders .card label { display: block; font-weight: 600; font-size: 14px; margin-top: 10px; }
-#view-preOrders .card label:first-child { margin-top: 0; }
+/* Chỉ nhãn đầu tiên CỦA FORM ("Tên khách hàng") mới bỏ margin-top. Trước đây
+   rule này viết là ".card label:first-child" nên nó khớp cả nhãn "Ngày giao"
+   (con đầu của .pre-form-grid) và nhãn "Thêm món" (con đầu của
+   .pre-item-picker): nhãn "Ngày giao" mất margin-top 10px nên cả cột Giờ giao
+   (nhãn + 2 ô chọn) lệch xuống đúng 10px so với cột Ngày giao — đo được trên
+   ảnh Sếp gửi (nhãn lệch 10px, ô nhập lệch 10px). Sau khi sửa, 2 nhãn cùng
+   margin-top 10px, 2 ô nhập cùng cao 42px và cùng cách nhãn 5px nên thẳng
+   hàng thật; khoảng cách với hàng "Tạm tính" phía trên cũng đều nhau. */
+#view-preOrders .card form > label:first-child { margin-top: 0; }
 .pre-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .pre-item-picker { position: relative; }
 .pre-search-results { position: absolute; left: 0; right: 0; top: calc(100% + 4px); background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(15,23,42,.15); z-index: 20; max-height: 260px; overflow: auto; }
