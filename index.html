@@ -250,7 +250,7 @@
             <div class="pre-total-row"><span>Tạm tính</span><b id="preTotal">0đ</b></div>
             <div class="pre-form-grid">
               <label>Ngày giao<input id="preDate" type="date" required></label>
-              <label>Giờ giao<input id="preTime" type="time"></label>
+              <label>Giờ giao<span class="pre-time-row"><select id="preTimeHour" aria-label="Giờ giao"></select><span class="pre-time-sep" aria-hidden="true">:</span><select id="preTimeMin" aria-label="Phút giao"></select></span></label>
             </div>
             <label>Tiền cọc<input id="preDeposit" type="text" inputmode="numeric" value="0"></label>
             <label>Ghi chú<textarea id="preNote" rows="2" placeholder="VD: Giao buổi chiều, gọi trước 30 phút"></textarea></label>
@@ -269,6 +269,7 @@
       <div class="card table-card" style="margin-top:12px">
         <div class="card-head"><h3>Danh sách đơn trong tháng <span id="preListLabel" class="muted"></span></h3></div>
         <table class="tbl" id="preTbl">
+          <colgroup><col style="width:15%"><col style="width:14%"><col style="width:22%"><col style="width:9%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:15%"></colgroup>
           <thead><tr><th>Khách hàng</th><th>Ngày giao</th><th>Món hàng</th><th class="num">Tổng tiền</th><th class="num">Cọc</th><th class="num">Còn lại</th><th>Trạng thái</th><th></th></tr></thead>
           <tbody id="preTable"></tbody>
         </table>
@@ -544,6 +545,13 @@
 <!-- Thông báo nhỏ giữa màn hình (thay cho alert() của trình duyệt) -->
 <div id="toast" class="toast" hidden>
   <div class="toast-card"><p id="toastMsg"></p><button id="toastOk" class="btn btn-primary" type="button">OK</button></div>
+</div>
+
+<!-- Banner nhắc đơn đặt hàng trước 1 ngày / 1 giờ (v154-dev): kêu chuông
+     5 giây, không ai xác nhận thì nhắc lại sau 10 giây tới khi xác nhận. -->
+<div id="preRemindBanner" class="pre-remind-banner" hidden>
+  <div class="pre-remind-body"><div class="pre-remind-title" id="preRemindTitle">🔔 Nhắc đơn đặt hàng</div><div class="pre-remind-text" id="preRemindText"></div></div>
+  <button id="preRemindConfirm" class="btn btn-primary" type="button">Đã xác nhận</button>
 </div>
 
 <!-- ============ HÓA ĐƠN IN 80mm (chỉ hiện khi in) ============ -->

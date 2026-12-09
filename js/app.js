@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v153-dev";
+const APP_VERSION = "v154-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -163,6 +163,7 @@ function enterApp() {
   checkExpiry();
   refreshOnlineBadge(); // số đơn online chờ xác nhận hiện trên tab Đơn online.
   startOnlineOrderListener(); // nghe đơn online mới theo thời gian thực.
+  startPreOrderReminders(); // nhắc đơn đặt hàng trước 1 ngày / 1 giờ.
   // Mở app từ thông báo đẩy: vào thẳng tab Đơn hàng / Đơn online.
   if (window.location.hash === "#orders") {
     showView("orders");
@@ -3292,7 +3293,7 @@ function preOrderRowHTML(o) {
     <td class="num">${fmt(dep)}đ</td>
     <td class="num">${fmt(Math.max(0, total - dep))}đ</td>
     <td>${preStatusBadge(o.status)}</td>
-    <td style="white-space:nowrap"><button class="link-btn" data-act="view" data-id="${o.id}" type="button">Xem</button>
+    <td><button class="link-btn" data-act="view" data-id="${o.id}" type="button">Xem</button>
     ${o.status === "chưa giao" ? `<button class="link-btn" data-act="done" data-id="${o.id}" type="button">Đã giao</button>
     <button class="link-btn" data-act="cancel" data-id="${o.id}" type="button" style="color:var(--red)">Hủy</button>` : ""}
     ${!staff ? `<button class="link-btn" data-act="del" data-id="${o.id}" type="button" style="color:var(--red)">Xóa</button>` : ""}</td></tr>`;
@@ -3335,9 +3336,10 @@ function renderPreCalendar() {
     const list = byDay[d] || [];
     const isToday = iso === t;
     const isSel = iso === preSelectedDay;
+    const hasPending = list.some((o) => o.status === "chưa giao");
     const chips = list.slice(0, 2).map((o) => `<div class="pre-cal-chip">${esc(o.customerName)}${o.status === "đã giao" ? " ✓" : ""}</div>`).join("");
     const more = list.length > 2 ? `<div class="pre-cal-chip pre-cal-more">+${list.length - 2} đơn nữa</div>` : "";
-    cells += `<button type="button" class="pre-cal-cell${isToday ? " pre-cal-today" : ""}${isSel ? " pre-cal-sel" : ""}" data-day="${iso}">
+    cells += `<button type="button" class="pre-cal-cell${isToday ? " pre-cal-today" : ""}${isSel ? " pre-cal-sel" : ""}${hasPending ? " pre-cal-pending" : ""}" data-day="${iso}">
       <span class="pre-cal-num">${d}</span>${list.length ? `<span class="pre-cal-count">${list.length} đơn</span>` : ""}${chips}${more}</button>`;
   }
   el.innerHTML = `<div class="pre-cal-head"><span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span></div>
@@ -3452,13 +3454,16 @@ $("#preForm").addEventListener("submit", async (e) => {
   btn.disabled = true;
   try {
     const total = items.reduce((s, it) => s + it.price * it.qty, 0);
+    // Giờ giao lấy từ 2 ô chọn giờ + phút (v154-dev); vẫn lưu dạng "HH:MM"
+    // như cũ để lịch, danh sách và nhắc nhở không phải đổi.
+    const preHour = $("#preTimeHour").value, preMin = $("#preTimeMin").value || "00";
     const rec = {
       id: DB.uid("po"),
       customerName: name,
       phone: $("#prePhone").value.trim(),
       items,
       deliveryDate: date,
-      deliveryTime: $("#preTime").value || "",
+      deliveryTime: preHour ? `${preHour}:${preMin}` : "",
       deposit: readMoneyField($("#preDeposit")),
       note: $("#preNote").value.trim(),
       status: "chưa giao",
@@ -3472,6 +3477,7 @@ $("#preForm").addEventListener("submit", async (e) => {
     preFormItems = [];
     preDrawItems();
     renderPreOrders();
+    preCheckReminders(); // đơn mới tạo đã nằm trong khoảng nhắc thì nhắc ngay
   } catch (err) {
     console.error("Lưu đơn đặt hàng lỗi:", err);
     notify("Lưu đơn chưa được. Kiểm tra mạng rồi thử lại.");
@@ -3516,6 +3522,7 @@ $("#view-preOrders").addEventListener("click", async (e) => {
       o.status = "đã giao";
       await DB.put("preOrders", o);
       renderPreOrders();
+      preDropReminderFor(o.id);
       notify("Đã đánh dấu đơn là đã giao.");
     }
     return;
@@ -3525,6 +3532,7 @@ $("#view-preOrders").addEventListener("click", async (e) => {
       o.status = "đã hủy";
       await DB.put("preOrders", o);
       renderPreOrders();
+      preDropReminderFor(o.id);
       notify("Đã hủy đơn đặt hàng.");
     }
     return;
@@ -3533,6 +3541,7 @@ $("#view-preOrders").addEventListener("click", async (e) => {
     if (await confirmBox("Xóa đơn đặt hàng", `Xóa hẳn đơn đặt hàng của ${o.customerName}?`, "Xóa", "btn-danger")) {
       await DB.remove("preOrders", o.id);
       renderPreOrders();
+      preDropReminderFor(o.id);
       notify("Đã xóa đơn đặt hàng.");
     }
   }
@@ -3541,7 +3550,182 @@ $("#view-preOrders").addEventListener("click", async (e) => {
 // món trống cho form thêm đơn.
 $("#preDate").value = todayStr();
 $("#preMonthSelect").value = preMonthStr();
+// Ô giờ giao: 2 ô chọn — giờ 24 giờ (0–23), phút cách 10 phút
+// (0, 10, 20, 30, 40, 50). Lưu vẫn dạng "HH:MM" như cũ.
+(function () {
+  const h = $("#preTimeHour"), m = $("#preTimeMin");
+  if (!h || !m) return;
+  h.innerHTML = `<option value="">Giờ</option>` + Array.from({ length: 24 }, (_, i) => { const v = String(i).padStart(2, "0"); return `<option value="${v}">${v}</option>`; }).join("");
+  m.innerHTML = [0, 10, 20, 30, 40, 50].map((v) => { const s = String(v).padStart(2, "0"); return `<option value="${s}">${s}</option>`; }).join("");
+  m.value = "00";
+})();
 preDrawItems();
+
+/* ---------- NHẮC ĐƠN ĐẶT HÀNG TRƯỚC 1 NGÀY / 1 GIỜ (v154-dev) ---------- */
+// Nhắc TRONG APP (banner + chuông), không phải thông báo đẩy: bản dev
+// không có push. Đẩy FCM cho đơn sắp giao là bước sau khi lên bản chính
+// (mở rộng hàm checkNewOrders quét preOrders) — xem ghi chú cuối mục.
+// Cơ chế: quét mỗi 1 phút (chạy ngay khi vào app + sau mỗi lần lưu đơn).
+// Đơn "chưa giao": giờ giao còn trong 24 giờ tới → nhắc 1 ngày; còn
+// trong 1 giờ tới → nhắc 1 giờ (loại gấp hơn được ưu tiên). Đơn không ghi
+// giờ giao thì tính giờ giao là 21:30 (giờ đóng cửa) để vẫn nhắc được.
+// Quá giờ giao thì thôi (đã có nhãn quá hạn trong danh sách/lịch).
+// Chuông kêu 5 giây; không ai bấm "Đã xác nhận" thì tắt chuông + ẩn
+// thông báo, sau 10 giây nhắc lại, lặp đến khi có người xác nhận.
+// Xác nhận lưu vào chính đơn đó (remind1dDone / remind1hDone) nên nhân
+// viên bất kỳ xác nhận là dừng trên mọi máy.
+const PRE_REMIND_1D_MS = 24 * 60 * 60 * 1000;
+const PRE_REMIND_1H_MS = 60 * 60 * 1000;
+const PRE_REMIND_RING_MS = 5000;
+const PRE_REMIND_SNOOZE_MS = 10000;
+let preRemindQueue = []; // [{id, kind}] — đang chờ nhắc
+let preRemindCurrent = null; // {id, kind} đang hiện banner + kêu chuông
+let preRemindSnoozeItem = null; // {id, kind} đang trong 10 giây chờ nhắc lại
+let preRemindRingTimer = null; // hẹn tắt chuông sau 5 giây
+let preRemindSnoozeTimer = null; // hẹn nhắc lại sau 10 giây
+let preRemindBellTimer = null; // lặp tiếng chuông trong 5 giây kêu
+let preRemindTimer = null; // quét định kỳ mỗi 1 phút
+let preRemindUnsub = null; // nghe preOrders thay đổi từ máy khác
+function preDeliveryMs(o) {
+  if (!o.deliveryDate) return NaN;
+  const t = o.deliveryTime && /^\d{2}:\d{2}$/.test(o.deliveryTime) ? o.deliveryTime : "21:30";
+  return new Date(`${o.deliveryDate}T${t}:00`).getTime();
+}
+function preRemindKind(o, now) {
+  if (o.status !== "chưa giao") return null;
+  const ms = preDeliveryMs(o);
+  if (!ms || isNaN(ms)) return null;
+  const diff = ms - now;
+  if (diff <= 0) return null;
+  if (diff <= PRE_REMIND_1H_MS && !o.remind1hDone) return "1h";
+  if (diff <= PRE_REMIND_1D_MS && !o.remind1dDone) return "1d";
+  return null;
+}
+function preCheckReminders() {
+  const now = Date.now();
+  for (const o of preOrdersAll()) {
+    const kind = preRemindKind(o, now);
+    if (!kind) continue;
+    if (preRemindCurrent && preRemindCurrent.id === o.id && preRemindCurrent.kind === kind) continue;
+    if (preRemindSnoozeItem && preRemindSnoozeItem.id === o.id && preRemindSnoozeItem.kind === kind) continue;
+    if (preRemindQueue.some((q) => q.id === o.id && q.kind === kind)) continue;
+    preRemindQueue.push({ id: o.id, kind });
+  }
+  preShowNextReminder();
+}
+// Một lần kêu chuông dài bao nhiêu (để lặp cho đủ 5 giây): nốt × khoảng
+// cách + độ dài nốt, theo đúng kiểu chuông Quản trị đã chọn.
+function preBellDurationMs() {
+  const bell = ONLINE_BELLS[getOnlineBell()] || ONLINE_BELLS[ONLINE_BELL_DEFAULT];
+  const gap = bell.gap || 0.35, dur = bell.dur || 0.3;
+  return Math.round((bell.notes.length * gap + dur) * 1000);
+}
+function preStartRinging() {
+  preStopRinging();
+  playNewOrderSound();
+  const step = Math.max(900, preBellDurationMs() + 150);
+  preRemindBellTimer = setInterval(playNewOrderSound, step);
+  preRemindRingTimer = setTimeout(() => preHideReminder(true), PRE_REMIND_RING_MS);
+}
+function preStopRinging() {
+  if (preRemindBellTimer) { clearInterval(preRemindBellTimer); preRemindBellTimer = null; }
+  if (preRemindRingTimer) { clearTimeout(preRemindRingTimer); preRemindRingTimer = null; }
+}
+function preShowNextReminder() {
+  if (preRemindCurrent) return;
+  let q = null;
+  while (preRemindQueue.length) {
+    const cand = preRemindQueue.shift();
+    const o = (DB.get().preOrders || []).find((x) => x.id === cand.id);
+    if (!o || o.status !== "chưa giao" || (cand.kind === "1d" && o.remind1dDone) || (cand.kind === "1h" && o.remind1hDone)) continue;
+    q = cand; break;
+  }
+  if (!q) return;
+  const o = (DB.get().preOrders || []).find((x) => x.id === q.id);
+  if (!o) return;
+  preRemindCurrent = q;
+  const itemsTxt = (o.items || []).map((it) => `${it.name} × ${DB.roundQty(it.qty)}`).join(", ");
+  $("#preRemindTitle").textContent = q.kind === "1h" ? "🔔 Nhắc đơn giao trong 1 giờ nữa" : "🔔 Nhắc đơn giao trong 24 giờ nữa";
+  $("#preRemindText").textContent = `${o.customerName}${o.phone ? " · " + o.phone : ""} — ${itemsTxt || "—"} — giao ${dLabel(o.deliveryDate)}${o.deliveryTime ? " lúc " + o.deliveryTime : ""}.`;
+  $("#preRemindBanner").hidden = false;
+  preStartRinging();
+}
+// Ẩn banner. snooze=true (hết 5 giây chưa ai xác nhận): nhắc lại sau 10 giây.
+function preHideReminder(snooze) {
+  preStopRinging();
+  const b = $("#preRemindBanner");
+  if (b) b.hidden = true;
+  const cur = preRemindCurrent;
+  preRemindCurrent = null;
+  if (!cur) { preShowNextReminder(); return; }
+  if (snooze) {
+    preRemindSnoozeItem = cur;
+    clearTimeout(preRemindSnoozeTimer);
+    preRemindSnoozeTimer = setTimeout(() => {
+      preRemindSnoozeItem = null;
+      preRemindQueue.unshift(cur);
+      preShowNextReminder();
+    }, PRE_REMIND_SNOOZE_MS);
+  }
+}
+// Nút "Đã xác nhận": lưu vào chính đơn đó — dừng nhắc trên mọi máy.
+async function preConfirmReminder() {
+  const cur = preRemindCurrent;
+  if (!cur) return;
+  preStopRinging();
+  clearTimeout(preRemindSnoozeTimer);
+  preRemindSnoozeItem = null;
+  const b = $("#preRemindBanner");
+  if (b) b.hidden = true;
+  preRemindCurrent = null;
+  const o = (DB.get().preOrders || []).find((x) => x.id === cur.id);
+  if (o) {
+    if (cur.kind === "1h") { o.remind1hDone = true; o.remind1dDone = true; } // đã nhắc 1 giờ thì khỏi nhắc 1 ngày nữa
+    else o.remind1dDone = true;
+    try { await DB.put("preOrders", o); } catch (e) { console.warn("Lưu xác nhận nhắc đơn chưa được:", e); }
+  }
+  renderPreOrders();
+  preShowNextReminder();
+}
+$("#preRemindConfirm").addEventListener("click", preConfirmReminder);
+// Đơn vừa giao/hủy/xóa thì thôi nhắc nó nữa (kể cả khi đang kêu).
+function preDropReminderFor(id) {
+  preRemindQueue = preRemindQueue.filter((q) => q.id !== id);
+  if (preRemindSnoozeItem && preRemindSnoozeItem.id === id) { clearTimeout(preRemindSnoozeTimer); preRemindSnoozeItem = null; }
+  if (preRemindCurrent && preRemindCurrent.id === id) {
+    preStopRinging();
+    const b = $("#preRemindBanner");
+    if (b) b.hidden = true;
+    preRemindCurrent = null;
+    preShowNextReminder();
+  }
+}
+// Nghe đơn đặt hàng thay đổi từ máy khác (nhân viên khác thêm đơn / xác
+// nhận nhắc): chỉ cập nhật riêng collection preOrders trong bộ nhớ rồi
+// quét nhắc lại — không tải lại toàn bộ dữ liệu như DB.reload().
+function startPreOrderListener() {
+  if (!DB.isFirebase() || preRemindUnsub) return;
+  try {
+    const q = firebase.firestore().collection("preOrders");
+    let seeded = false, lastSig = "";
+    preRemindUnsub = q.onSnapshot((snap) => {
+      const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const sig = list.map((o) => `${o.id}:${o.status}:${o.remind1dDone ? 1 : 0}:${o.remind1hDone ? 1 : 0}`).join("|");
+      DB.get().preOrders = list;
+      if (!seeded) { seeded = true; lastSig = sig; return; }
+      if (sig === lastSig) return;
+      lastSig = sig;
+      if (currentView === "preOrders") renderPreOrders();
+      preCheckReminders();
+    }, (err) => { console.warn("Nghe đơn đặt hàng mới chưa được:", err); preRemindUnsub = null; });
+  } catch (e) { console.warn("Nghe đơn đặt hàng mới chưa được:", e); }
+}
+function startPreOrderReminders() {
+  if (preRemindTimer) return;
+  startPreOrderListener();
+  preCheckReminders(); // quét ngay khi vào app (đơn tạo lúc app chưa mở vẫn nhắc)
+  preRemindTimer = setInterval(preCheckReminders, 60 * 1000);
+}
 
 /* ---------- KHÁCH HÀNG & CÔNG NỢ ---------- */
 let customerSel = new Set();
