@@ -924,6 +924,10 @@ select.mini-input { width: auto; }
 #preTbl { table-layout: fixed; }
 #preTbl td:nth-child(3) { overflow: hidden; }
 #preTbl td:last-child .link-btn { white-space: nowrap; }
+/* 4b. Tiêu đề "Danh sách đơn trong tháng" dính sát mép trái khung (09/12):
+   .table-card có padding 0 nên .card-head nằm sát viền — thêm đệm trái/phải
+   cho riêng tiêu đề này (máy tính + điện thoại). */
+#view-preOrders .table-card > .card-head { padding: 12px 16px 0; }
 /* 5. Banner nhắc đơn đặt hàng: hiện trên cùng, kêu chuông tới khi xác nhận. */
 .pre-remind-banner { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 90; display: flex; align-items: center; gap: 12px; background: var(--amber-bg); border: 2px solid var(--amber); border-radius: 12px; box-shadow: 0 10px 30px rgba(15,23,42,.3); padding: 12px 14px; width: max-content; max-width: min(92vw, 560px); }
 .pre-remind-banner[hidden] { display: none; }
@@ -936,4 +940,29 @@ select.mini-input { width: auto; }
   .pre-cal-chip { display: none; }
   .pre-cal-count { font-size: 10.5px; padding: 1px 5px; }
   .pre-remind-banner { top: 56px; flex-wrap: wrap; }
+  /* 6. Điện thoại: danh sách đơn chỉ còn 5 cột (Khách hàng, Ngày giao,
+     Món hàng, Trạng thái, Xem/Xóa) cho vừa màn hình — ẩn 3 cột tiền
+     (Tổng tiền, Cọc, Còn lại) và 2 nút Đã giao/Hủy trong danh sách
+     (Đã giao/Hủy chuyển vào cửa sổ Xem chi tiết). LƯU Ý: KHÔNG dùng
+     table-layout:fixed ở đây — fixed + display:none ở cột giữa làm
+     Chrome xếp lệch cột 7/8 (đo được: th Trạng thái + ô Xem/Xóa rộng 0,
+     badge tràn lên chồng nút). Dùng auto để cột co theo nội dung thật;
+     bảng bỏ min-width 720px và chia lại độ rộng 5 cột còn lại; col có
+     inline width nên phải dùng !important để thắng. Nút Xem/Xóa xếp dọc, gọn. */
+  #preTbl { min-width: 0; table-layout: auto; }
+  #preTbl .po-money { display: none; }
+  /* Ẩn Đã giao/Hủy: rule xếp dọc nút bên dưới có độ đặc hiệu cao hơn
+     (#preTbl td:last-child .link-btn) nên rule này phải đặc hiệu hơn nữa,
+     không thì display:block thắng và nút vẫn hiện. */
+  #preTbl td:last-child .link-btn.po-act-done, #preTbl td:last-child .link-btn.po-act-cancel { display: none; }
+  #preTbl col:nth-child(1) { width: 21% !important; }
+  #preTbl col:nth-child(2) { width: 21% !important; }
+  #preTbl col:nth-child(3) { width: 25% !important; }
+  #preTbl col:nth-child(4), #preTbl col:nth-child(5), #preTbl col:nth-child(6) { width: 0 !important; }
+  #preTbl col:nth-child(7) { width: 20% !important; }
+  #preTbl col:nth-child(8) { width: 13% !important; }
+  #preTbl th, #preTbl td { padding: 8px 5px; font-size: 12px; }
+  #preTbl td .muted { font-size: 11px; }
+  #preTbl .badge { font-size: 11px; padding: 2px 5px; }
+  #preTbl td:last-child .link-btn { display: block; padding: 2px 0; white-space: normal; }
 }

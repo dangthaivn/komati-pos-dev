@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v155-dev";
+const APP_VERSION = "v156-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3289,13 +3289,13 @@ function preOrderRowHTML(o) {
     <td><b>${esc(o.customerName)}</b>${o.phone ? `<br><span class="muted">${esc(o.phone)}</span>` : ""}</td>
     <td>${o.deliveryDate ? dLabel(o.deliveryDate) : "—"}${o.deliveryTime ? ` ${esc(o.deliveryTime)}` : ""}${preDueBadge(o)}</td>
     <td>${esc(itemsTxt) || "—"}</td>
-    <td class="num">${fmt(total)}đ</td>
-    <td class="num">${fmt(dep)}đ</td>
-    <td class="num">${fmt(Math.max(0, total - dep))}đ</td>
+    <td class="num po-money">${fmt(total)}đ</td>
+    <td class="num po-money">${fmt(dep)}đ</td>
+    <td class="num po-money">${fmt(Math.max(0, total - dep))}đ</td>
     <td>${preStatusBadge(o.status)}</td>
     <td><button class="link-btn" data-act="view" data-id="${o.id}" type="button">Xem</button>
-    ${o.status === "chưa giao" ? `<button class="link-btn" data-act="done" data-id="${o.id}" type="button">Đã giao</button>
-    <button class="link-btn" data-act="cancel" data-id="${o.id}" type="button" style="color:var(--red)">Hủy</button>` : ""}
+    ${o.status === "chưa giao" ? `<button class="link-btn po-act-done" data-act="done" data-id="${o.id}" type="button">Đã giao</button>
+    <button class="link-btn po-act-cancel" data-act="cancel" data-id="${o.id}" type="button" style="color:var(--red)">Hủy</button>` : ""}
     ${!staff ? `<button class="link-btn" data-act="del" data-id="${o.id}" type="button" style="color:var(--red)">Xóa</button>` : ""}</td></tr>`;
 }
 function renderPreOrders() {
@@ -3374,7 +3374,16 @@ function openPreOrderView(o) {
     ${o.phone ? `<p>📞 <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></p>` : ""}
     ${o.note ? `<p class="muted">Ghi chú: ${esc(o.note)}</p>` : ""}
     <p class="muted">Người thêm: ${esc(o.createdBy || "—")}${o.createdAt ? " · " + new Date(o.createdAt).toLocaleString("vi-VN") : ""}</p>
-    <div class="modal-actions"><button class="btn btn-outline" type="button" onclick="closeModal()">Đóng</button></div>`, true);
+    <div class="modal-actions">
+    ${o.status === "chưa giao" ? `<button class="btn btn-primary" data-act="done" data-id="${o.id}" type="button">Đã giao</button>
+    <button class="btn btn-outline" data-act="cancel" data-id="${o.id}" type="button" style="color:var(--red)">Hủy đơn</button>` : ""}
+    ${!isStaffUser() ? `<button class="btn btn-outline" data-act="del" data-id="${o.id}" type="button" style="color:var(--red)">Xóa</button>` : ""}
+    <button class="btn btn-outline" type="button" onclick="closeModal()">Đóng</button></div>`, true);
+  card.addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    if (await preOrderDo(btn.dataset.act, o)) closeModal();
+  });
 }
 // --- Form Thêm đơn mới: tìm món theo đa từ khóa (gõ không dấu vẫn ra),
 // giỏ quà/combo vẫn chọn được (khác phiếu nhập kho, giỏ không bị loại).
@@ -3517,35 +3526,48 @@ $("#view-preOrders").addEventListener("click", async (e) => {
   const o = (DB.get().preOrders || []).find((x) => x.id === btn.dataset.id);
   if (!o) return;
   if (btn.dataset.act === "view") { openPreOrderView(o); return; }
-  if (btn.dataset.act === "done") {
+  await preOrderDo(btn.dataset.act, o);
+});
+// Đánh dấu giao / hủy / xóa 1 đơn đặt hàng — dùng chung cho danh sách
+// (listener ở #view-preOrders) và cửa sổ Xem chi tiết (modal): trên điện
+// thoại danh sách chỉ còn Xem + Xóa nên Đã giao/Hủy nằm trong modal để
+// nhân viên vẫn đánh dấu giao được trên điện thoại. Trả về true khi đã
+// làm xong (modal đóng), false khi Sếp/nhân viên bấm hủy xác nhận.
+async function preOrderDo(act, o) {
+  if (act === "done") {
     if (await confirmBox("Xác nhận đã giao", `Đơn đặt hàng của ${o.customerName} (giao ${dLabel(o.deliveryDate)}) đã giao xong cho khách?`, "Đã giao", "btn-primary")) {
       o.status = "đã giao";
       await DB.put("preOrders", o);
       renderPreOrders();
       preDropReminderFor(o.id);
       notify("Đã đánh dấu đơn là đã giao.");
+      return true;
     }
-    return;
+    return false;
   }
-  if (btn.dataset.act === "cancel") {
+  if (act === "cancel") {
     if (await confirmBox("Hủy đơn đặt hàng", `Hủy đơn đặt hàng của ${o.customerName} (giao ${dLabel(o.deliveryDate)})?`, "Hủy đơn", "btn-danger")) {
       o.status = "đã hủy";
       await DB.put("preOrders", o);
       renderPreOrders();
       preDropReminderFor(o.id);
       notify("Đã hủy đơn đặt hàng.");
+      return true;
     }
-    return;
+    return false;
   }
-  if (btn.dataset.act === "del") {
+  if (act === "del") {
     if (await confirmBox("Xóa đơn đặt hàng", `Xóa hẳn đơn đặt hàng của ${o.customerName}?`, "Xóa", "btn-danger")) {
       await DB.remove("preOrders", o.id);
       renderPreOrders();
       preDropReminderFor(o.id);
       notify("Đã xóa đơn đặt hàng.");
+      return true;
     }
+    return false;
   }
-});
+  return false;
+}
 // Mặc định: ngày giao = hôm nay, tháng xem = tháng hiện tại; vẽ khung
 // món trống cho form thêm đơn.
 $("#preDate").value = todayStr();
