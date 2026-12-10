@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v161-dev";
+const APP_VERSION = "v162-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3821,6 +3821,7 @@ function renderChat() {
   }).join("") : `<div class="empty-state">Chưa có tin nhắn nào — nhắn câu đầu tiên để bàn giao ca nhé.</div>`;
   chatListSig = chatListSignature(list);
   el.scrollTop = el.scrollHeight;
+  renderNotes(); // Sổ ghi chép nằm cùng tab chat (v162-dev)
 }
 // --- @ nhắc tên đích danh (v158-dev) ---
 // Danh sách người trong nhóm = tất cả tài khoản trong tab Nhân viên
@@ -4048,6 +4049,68 @@ function startChat() {
   chatBotCheck(); // kiểm tra ngay khi vào app (đơn tạo lúc app chưa mở vẫn tóm tắt)
   chatBotTimer = setInterval(chatBotCheck, 5 * 60 * 1000); // rồi mỗi 5 phút
 }
+
+/* ---------- SỔ GHI CHÉP trong tab Chat KOMATI (v162-dev) ---------- */
+// Ghi chép việc ngoài lề cho ca sau: chỉ chữ, lọc theo đúng bộ chọn thời
+// gian 5 lựa chọn của các tab khác (Hôm nay, Hôm qua, Tuần này, Tháng này,
+// Ngày tùy chọn — dùng chung periodRange()). Chỉ người ghi hoặc Quản trị
+// mới xóa được. Không tick hoàn thành, không phân loại, không nhắc nhở.
+function notesAll() {
+  const list = (DB.get().notes || []).slice();
+  list.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")) || String(b.id || "").localeCompare(String(a.id || "")));
+  return list;
+}
+function renderNotes() {
+  const el = $("#noteList");
+  if (!el) return;
+  const kind = $("#notePeriodSelect").value;
+  const custom = $("#notePeriodDate").value;
+  const { from, to } = periodRange(kind, custom);
+  const me = Auth.me();
+  const list = notesAll().filter((n) => {
+    const d = n.createdAt ? DB.todayStr(new Date(n.createdAt)) : "";
+    return d && inRange(d, from, to);
+  });
+  el.innerHTML = list.length ? list.map((n) => {
+    const canDel = me && (me.id === n.createdBy || me.role === "Quản trị");
+    return `<div class="note-item"><div>${esc(n.content || "")}</div><div class="note-meta"><span>${esc(n.createdByName || "—")} · ${chatTimeLabel(n.createdAt)}</span>${canDel ? `<button class="link-btn" data-act="del" data-id="${n.id}" type="button" style="color:var(--red)">Xóa</button>` : ""}</div></div>`;
+  }).join("") : `<div class="empty-state">Chưa có ghi chép nào trong khoảng này.</div>`;
+}
+async function addNote(text) {
+  const me = Auth.me();
+  if (!me) { notify("Chưa đăng nhập."); return; }
+  const t = (text || "").trim();
+  if (!t) return;
+  try {
+    await DB.put("notes", { id: DB.uid("nt"), content: t.slice(0, 500), createdBy: me.id, createdByName: me.name, createdAt: new Date().toISOString() });
+  } catch (e) {
+    notify("Lưu ghi chép chưa được. Kiểm tra mạng rồi thử lại.");
+    return;
+  }
+  renderNotes();
+}
+$("#noteForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const inp = $("#noteInput");
+  const t = inp.value;
+  inp.value = "";
+  await addNote(t);
+  inp.focus();
+});
+$("#notePeriodSelect").addEventListener("change", (e) => {
+  $("#notePeriodDate").hidden = e.target.value !== "custom";
+  renderNotes();
+});
+$("#notePeriodDate").addEventListener("change", () => renderNotes());
+$("#noteList").addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-act='del']");
+  if (!btn) return;
+  const n = (DB.get().notes || []).find((x) => x.id === btn.dataset.id);
+  if (!n) return;
+  if (!(await confirmBox("Xóa ghi chép", "Xóa ghi chép này?"))) return;
+  try { await DB.remove("notes", n.id); } catch (err) { notify("Xóa ghi chép chưa được. Kiểm tra mạng rồi thử lại."); return; }
+  renderNotes();
+});
 
 /* ---------- KHÁCH HÀNG & CÔNG NỢ ---------- */
 let customerSel = new Set();
