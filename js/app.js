@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v162-dev";
+const APP_VERSION = "v163-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3781,10 +3781,13 @@ function startPreOrderReminders() {
 
 /* ---------- CHAT KOMATI (nhóm chat nội bộ + Trợ lý KOMATI, v157-dev) ---------- */
 // Tin nhắn lưu chung cho cả cửa hàng (collection chatMessages): ca sau vào
-// vẫn đọc được bàn giao của ca trước. Trợ lý KOMATI là bot theo quy tắc
-// (KHÔNG dùng AI/LLM, không cần key, không tốn phí): tự đăng tóm tắt đơn
-// giao hôm nay + cảnh báo hàng sắp hết hạn, mỗi loại 1 lần/ngày, nội dung
-// lấy từ dữ liệu thật trong app (preOrders + hàm expiringProducts()).
+// vẫn đọc được bàn giao của ca trước. Trợ lý KOMATI có 2 việc: (a) bot
+// theo quy tắc (KHÔNG dùng AI/LLM, không cần key, không tốn phí): tự đăng
+// tóm tắt đơn giao hôm nay + cảnh báo hàng sắp hết hạn, mỗi loại 1 lần/
+// ngày; (b) trả lời khi được @ — phần này dùng AI (v163-dev): Sếp chọn
+// hãng AI + dán API key của hãng đó trong ô cài đặt ở đầu tab chat, bot
+// trả lời bằng số liệu thật trong app (đơn hôm nay, đơn sắp giao, hàng
+// sắp hết hạn).
 const CHAT_LIMIT = 200; // chỉ hiển thị + giữ khoảng 200 tin mới nhất
 const CHAT_BOT_ID = "bot";
 const CHAT_BOT_NAME = "Trợ lý KOMATI";
@@ -3986,6 +3989,7 @@ function startChatListener() {
       DB.get().chatMessages = list;
       const sig = chatListSignature(list);
       if (sig !== chatListSig && currentView === "chat") renderChat();
+      chatAiMaybeReply(list); // bot AI trả lời khi được @ (chạy nền, v163-dev)
     }, (err) => {
       console.warn("Nghe tin nhắn chat chưa được:", err);
       chatUnsub = null;
@@ -4043,11 +4047,203 @@ async function chatBotCheck() {
     }
   } catch (e) { console.warn("Trợ lý KOMATI chưa đăng được tin:", e); }
 }
+
+// --- AI cho Trợ lý KOMATI: trả lời khi được @ (v163-dev) ---
+// Sếp chọn hãng AI + dán API key của hãng đó (mỗi hãng 1 key riêng, đổi
+// hãng không mất key hãng cũ), bật/tắt được. Key lưu trong settings/store
+// của app — nhân viên đăng nhập vẫn có thể thấy key nếu biết chỗ tìm;
+// muốn giấu hẳn thì phải đi qua hàm đẩy riêng (làm sau, cần deploy).
+// Bot chỉ trả lời khi được @, tối đa 20 câu/ngày, lấy số liệu thật trong
+// app làm ngữ cảnh. Không có tài khoản hãng nào "đăng nhập" được vào app
+// ngoài — chỉ có API key mới cắm được (ChatGPT Pro / gói thuê bao không
+// có key nên không dùng được).
+const CHAT_AI_CAP = 20; // số câu bot trả lời tối đa mỗi ngày
+const CHAT_AI_PROVIDERS = {
+  gemini: { label: "Gemini", model: "gemini-2.0-flash" },
+  openai: { label: "ChatGPT", model: "gpt-4o-mini" },
+  anthropic: { label: "Muse", model: "claude-3-5-haiku-20241022" },
+};
+let chatAiSince = ""; // chỉ trả lời tin nhắn gửi sau lúc mở app
+let chatAiAttempted = new Set(); // id tin đã xử lý trong phiên (tránh gọi lại)
+let chatAiBusy = false;
+let chatAiWired = false;
+function chatAiConfig() {
+  const s = (DB.get().settings || {}).aiBot || {};
+  return {
+    provider: CHAT_AI_PROVIDERS[s.provider] ? s.provider : "gemini",
+    enabled: !!s.enabled,
+    keys: s.keys || {},
+    used: s.used || { date: "", count: 0 },
+    capNotified: s.capNotified || "",
+  };
+}
+function chatAiKey(cfg) { return String(((cfg.keys || {})[cfg.provider]) || "").trim(); }
+async function chatAiSaveConfig(cfg) {
+  const s = DB.get().settings || {};
+  s.aiBot = cfg;
+  await DB.put("settings", s);
+}
+// Số liệu thật trong app làm ngữ cảnh cho AI: đơn bán hôm nay, đơn đặt
+// trước giao hôm nay chưa giao, đơn online chờ xác nhận, hàng sắp hết hạn.
+function chatAiContext() {
+  const db = DB.get();
+  const today = DB.todayStr();
+  const done = (db.orders || []).filter((o) => o.date === today && o.status === "completed");
+  let revenue = 0;
+  for (const o of done) revenue += (orderStats(o).goods || 0);
+  const due = preOrdersAll().filter((o) => o.status === "chưa giao" && o.deliveryDate === today);
+  const exp = expiringProducts().slice(0, 5);
+  const pendingOnline = (db.onlineOrders || []).filter((o) => o.status === "chờ xác nhận").length;
+  const lines = [
+    `Hôm nay (${today}): đã bán ${done.length} đơn tại quầy, doanh thu tiền hàng ${fmt(revenue)}đ.`,
+    `Đơn đặt trước giao hôm nay chưa giao: ${due.length} đơn${due.length ? " — " + due.map((o) => `${o.customerName || "?"}${o.phone ? " (" + o.phone + ")" : ""}: ${(o.items || []).map((it) => `${it.name} × ${DB.roundQty(it.qty)}`).join(", ")}`).join("; ") : ""}.`,
+    `Đơn online đang chờ xác nhận: ${pendingOnline} đơn.`,
+    exp.length ? `Hàng sắp hết hạn (≤30 ngày): ${exp.map((p) => `${p.name} (còn ${p.daysLeft} ngày)`).join(", ")}.` : "Không có hàng sắp hết hạn trong 30 ngày tới.",
+  ];
+  return lines.join("\n");
+}
+function chatAiHttpError(status, detail) {
+  const e = new Error(detail || ("Lỗi " + status));
+  e.status = status;
+  return e;
+}
+async function chatAiAsk(provider, key, question, context) {
+  const sys = "Bạn là Trợ lý KOMATI, trợ lý của cửa hàng trái cây Farm Plus ở Huế. Trả lời ngắn gọn bằng tiếng Việt, chỉ dùng số liệu cửa hàng cung cấp dưới đây, không bịa số. Nếu không đủ dữ liệu thì nói rõ là chưa rõ và gợi ý hỏi lại. Không dài quá 5 câu.";
+  const userText = "Số liệu cửa hàng hôm nay:\n" + context + "\n\nCâu hỏi của nhân viên: " + question;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    if (provider === "gemini") {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: sys + "\n\n" + userText }] }] }), signal: ctrl.signal });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw chatAiHttpError(res.status, data?.error?.message);
+      return (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+    }
+    if (provider === "openai") {
+      const res = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify({ model: "gpt-4o-mini", messages: [{ role: "system", content: sys }, { role: "user", content: userText }], max_tokens: 500 }), signal: ctrl.signal });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw chatAiHttpError(res.status, data?.error?.message);
+      return String(data?.choices?.[0]?.message?.content || "").trim();
+    }
+    const res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, body: JSON.stringify({ model: "claude-3-5-haiku-20241022", max_tokens: 500, system: sys, messages: [{ role: "user", content: userText }] }), signal: ctrl.signal });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw chatAiHttpError(res.status, data?.error?.message);
+    return (data?.content || []).map((p) => p.text || "").join("").trim();
+  } finally { clearTimeout(timer); }
+}
+function chatAiErrorText(cfg, err) {
+  const label = CHAT_AI_PROVIDERS[cfg.provider].label;
+  if (err && err.name === "AbortError") return "Trợ lý chưa trả lời kịp (quá 30 giây). Sếp tag lại giúp nhé.";
+  const st = err && err.status;
+  if (st === 400 || st === 401 || st === 403) return `Key ${label} chưa đúng hoặc hết hạn, Sếp kiểm tra lại key nhé.`;
+  if (st === 429) return `Key ${label} đã hết lượt (quá giới hạn của hãng), mai thử lại hoặc đổi key khác nhé.`;
+  return "Trợ lý chưa trả lời được (lỗi mạng hoặc hãng AI đang bận). Sếp tag lại sau nhé.";
+}
+function chatAiBotMentioned(m) {
+  return (m.mentions || []).some((x) => x.id === CHAT_BOT_ID);
+}
+async function chatPostAiReply(target, text) {
+  // id cố định theo tin được tag: 2 máy cùng thấy tag thì chỉ hiện 1 câu trả lời.
+  const msg = { id: "cm-ai-" + target.id, senderId: CHAT_BOT_ID, senderName: CHAT_BOT_NAME, senderRole: CHAT_BOT_ROLE, text, createdAt: new Date().toISOString(), kind: "bot", botKind: "ai-reply", botDate: DB.todayStr(), replyTo: target.id };
+  await DB.put("chatMessages", msg);
+}
+async function chatAiMaybeReply(list) {
+  if (!DB.isFirebase() || chatAiBusy) return;
+  const cfg = chatAiConfig();
+  if (!cfg.enabled || !chatAiKey(cfg)) return;
+  const sorted = (list || []).slice().sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+  const target = sorted.find((m) =>
+    m.kind === "user" && String(m.createdAt || "") > chatAiSince &&
+    chatAiBotMentioned(m) && !chatAiAttempted.has(m.id) &&
+    !sorted.some((x) => x.kind === "bot" && x.replyTo === m.id));
+  if (!target) return;
+  chatAiAttempted.add(target.id);
+  const today = DB.todayStr();
+  let used = cfg.used || { date: "", count: 0 };
+  if (used.date !== today) used = { date: today, count: 0 };
+  if (used.count >= CHAT_AI_CAP) {
+    if (cfg.capNotified !== today) {
+      cfg.capNotified = today;
+      await chatAiSaveConfig({ ...cfg, used });
+      await chatPostAiReply(target, `Hôm nay Trợ lý đã trả lời đủ ${CHAT_AI_CAP} lần, mai hỏi lại nhé.`);
+    }
+    return;
+  }
+  chatAiBusy = true;
+  try {
+    const question = String(target.text || "").replace(new RegExp("@" + chatEscapeRegExp(CHAT_BOT_NAME), "gi"), "").trim() || "Chào bạn.";
+    const answer = await chatAiAsk(cfg.provider, chatAiKey(cfg), question, chatAiContext());
+    const text = (answer || "").slice(0, 1000) || "Trợ lý chưa nghĩ ra câu trả lời, Sếp hỏi lại giúp nhé.";
+    used = { date: today, count: used.count + 1 };
+    await chatAiSaveConfig({ ...cfg, used });
+    await chatPostAiReply(target, text);
+  } catch (err) {
+    console.warn("Trợ lý KOMATI (AI) chưa trả lời được:", err);
+    await chatPostAiReply(target, chatAiErrorText(cfg, err));
+  } finally {
+    chatAiBusy = false;
+    if (currentView === "chat") { renderChat(); chatAiRefreshStatus(); }
+  }
+}
+// --- Ô cài đặt AI trong tab Chat (chỉ Quản trị thấy) ---
+function chatAiInit() {
+  if (chatAiWired) return;
+  const box = $("#chatAiBox");
+  if (!box) return;
+  chatAiWired = true;
+  const me = Auth.me();
+  box.style.display = me && me.role === "Quản trị" ? "" : "none";
+  if (!me || me.role !== "Quản trị") return;
+  $("#chatAiProvider").addEventListener("change", () => chatAiLoadKey());
+  $("#chatAiShowKey").addEventListener("click", () => {
+    const inp = $("#chatAiKey");
+    const show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    $("#chatAiShowKey").textContent = show ? "Ẩn" : "Hiện";
+  });
+  $("#chatAiSave").addEventListener("click", async () => {
+    const cfg = chatAiConfig();
+    cfg.provider = $("#chatAiProvider").value;
+    cfg.enabled = $("#chatAiEnabled").checked;
+    cfg.keys = { ...(cfg.keys || {}), [cfg.provider]: $("#chatAiKey").value.trim() };
+    try {
+      await chatAiSaveConfig(cfg);
+      notify(`Đã lưu cài đặt AI (${CHAT_AI_PROVIDERS[cfg.provider].label}).`);
+    } catch (e) { notify("Lưu chưa được, kiểm tra mạng rồi thử lại."); return; }
+    chatAiRefreshStatus();
+  });
+  chatAiRefresh();
+}
+function chatAiLoadKey() {
+  const cfg = chatAiConfig();
+  $("#chatAiKey").value = String(((cfg.keys || {})[$("#chatAiProvider").value]) || "");
+  chatAiRefreshStatus();
+}
+function chatAiRefresh() {
+  const cfg = chatAiConfig();
+  $("#chatAiProvider").value = cfg.provider;
+  $("#chatAiEnabled").checked = cfg.enabled;
+  chatAiLoadKey();
+}
+function chatAiRefreshStatus() {
+  const el = $("#chatAiStatus");
+  if (!el) return;
+  const cfg = chatAiConfig();
+  const label = CHAT_AI_PROVIDERS[cfg.provider].label;
+  const used = (cfg.used && cfg.used.date === DB.todayStr()) ? cfg.used.count : 0;
+  if (!chatAiKey(cfg)) {
+    el.textContent = cfg.enabled ? `Chưa có key ${label} — dán key rồi bấm Lưu để bot trả lời.` : `Chưa bật bot AI — dán key ${label} rồi bấm Lưu.`;
+    return;
+  }
+  el.textContent = cfg.enabled ? `Đang dùng: ${label} • Hôm nay đã trả lời ${used}/${CHAT_AI_CAP} lần.` : `Đã lưu key ${label} nhưng bot đang tắt — tick Bật rồi bấm Lưu.`;
+}
 function startChat() {
   if (chatBotTimer) return;
+  chatAiSince = new Date().toISOString(); // chỉ trả lời tin nhắn gửi sau lúc mở app
   startChatListener();
   chatBotCheck(); // kiểm tra ngay khi vào app (đơn tạo lúc app chưa mở vẫn tóm tắt)
   chatBotTimer = setInterval(chatBotCheck, 5 * 60 * 1000); // rồi mỗi 5 phút
+  chatAiInit(); // ô cài đặt AI (chỉ Quản trị thấy)
 }
 
 /* ---------- SỔ GHI CHÉP trong tab Chat KOMATI (v162-dev) ---------- */

@@ -287,6 +287,30 @@
       <p class="muted">Tin nhắn lưu chung cho cả cửa hàng: ca sau vào vẫn đọc được bàn giao của ca trước. Trợ lý KOMATI tự đăng tóm tắt đơn giao hôm nay và cảnh báo hàng sắp hết hạn mỗi ngày.</p>
       <!-- Máy tính: chat 1/2 — Sổ ghi chép 1/2. Điện thoại: xếp dọc (v162-dev). -->
       <div class="chat-layout">
+      <div class="chat-col">
+      <!-- Cài đặt AI cho Trợ lý KOMATI (v163-dev): chỉ Quản trị thấy — chọn
+           hãng AI, dán key của hãng đó (mỗi hãng 1 key riêng, đổi hãng
+           không mất key hãng cũ), bật/tắt bot trả lời khi được @. -->
+      <div class="card chat-ai-card" id="chatAiBox" style="display:none">
+        <div class="chat-ai-head">
+          <h3>🤖 AI cho Trợ lý KOMATI</h3>
+          <label class="check"><input type="checkbox" id="chatAiEnabled"> Bật trả lời khi được @</label>
+        </div>
+        <div class="chat-ai-row">
+          <label>AI
+            <select id="chatAiProvider" aria-label="Hãng AI">
+              <option value="gemini">Gemini</option>
+              <option value="openai">ChatGPT</option>
+              <option value="anthropic">Muse</option>
+            </select>
+          </label>
+          <label class="chat-ai-key-label">API key
+            <span class="chat-ai-key-wrap"><input id="chatAiKey" type="password" placeholder="Dán API key…" autocomplete="off" aria-label="API key"><button type="button" class="btn btn-outline" id="chatAiShowKey">Hiện</button></span>
+          </label>
+          <button class="btn btn-primary" type="button" id="chatAiSave">Lưu</button>
+        </div>
+        <p class="muted" id="chatAiStatus" style="margin:6px 0 0"></p>
+      </div>
       <div class="card chat-card">
         <div id="chatList" class="chat-list"></div>
         <form id="chatForm" class="chat-form" autocomplete="off">
@@ -294,6 +318,7 @@
           <input id="chatInput" type="text" placeholder="Nhắn cho cả nhóm…" maxlength="1000" aria-label="Nhập tin nhắn">
           <button class="btn btn-primary" type="submit">Gửi</button>
         </form>
+      </div>
       </div>
       <div class="card notebook-card">
         <div class="notebook-head">
