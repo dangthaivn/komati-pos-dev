@@ -966,3 +966,19 @@ select.mini-input { width: auto; }
   #preTbl .badge { font-size: 11px; padding: 2px 5px; }
   #preTbl td:last-child .link-btn { display: block; padding: 2px 0; white-space: normal; }
 }
+
+/* ===== CHAT KOMATI (v157-dev) ===== */
+.chat-card { display: flex; flex-direction: column; }
+.chat-list { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; max-height: calc(100vh - 330px); min-height: 260px; padding: 6px 2px; }
+.chat-msg { max-width: 78%; align-self: flex-start; background: #f3f4f6; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
+.chat-msg.own { align-self: flex-end; background: var(--blue-light); border-color: #bfdbfe; }
+.chat-msg.bot { background: var(--amber-bg); border-color: #fcd34d; }
+.chat-meta { font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+.chat-meta b { color: var(--text); }
+.chat-text { white-space: pre-line; word-break: break-word; line-height: 1.5; }
+.chat-form { display: flex; gap: 8px; margin-top: 12px; }
+.chat-form input { flex: 1; min-width: 0; }
+@media (max-width: 720px) {
+  .chat-msg { max-width: 88%; }
+  .chat-list { max-height: calc(100vh - 300px); min-height: 220px; }
+}
