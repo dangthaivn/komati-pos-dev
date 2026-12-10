@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v160-dev";
+const APP_VERSION = "v161-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1105,6 +1105,9 @@ function openProductForm(p) {
       else if (p.createdAt) item.createdAt = p.createdAt;
       await DB.put("products", item);
       if (p) notifyStockChange(item, p.stock || 0, item.stock || 0, "edit");
+      // Tạo mới: có số lượng thì báo ngay (số lượng × giá vốn); số lượng
+      // bằng 0 thì không báo (10/12).
+      else if ((item.stock || 0) > 0) notifyStockChange(item, 0, item.stock || 0, "create");
       closeModal(); renderProducts();
       notify(`Đã lưu hàng hóa "${item.name}".`);
     } catch (err) {
@@ -1136,7 +1139,11 @@ async function notifyStockChange(p, oldStock, newStock, source) {
     const amount = Math.round(Math.abs(delta) * cost);
     const qty = fmtQty(Math.abs(delta));
     let kind, body;
-    if (delta < 0 && (newStock || 0) <= 0) {
+    if (source === "create") {
+      // Tạo mới có số lượng: báo là hàng mới, tiền = số lượng × giá vốn.
+      kind = "increase";
+      body = `${p.name} vừa được tạo mới (+${qty} ${p.unit}) (+${fmt(amount)}đ)`;
+    } else if (delta < 0 && (newStock || 0) <= 0) {
       kind = "toZero";
       body = `${p.name} đã được điều chỉnh về 0, -${fmt(amount)}đ`;
     } else if (delta > 0) {
