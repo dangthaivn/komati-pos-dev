@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v171-dev";
+const APP_VERSION = "v172-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -254,6 +254,7 @@ function showView(name) {
   $$(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   $$(".bn-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
   ({ dashboard: renderDashboard, products: renderProducts, orders: renderOrders, onlineOrders: renderOnlineOrders, preOrders: renderPreOrders, chat: renderChat, shopSettings: renderShopSettings, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
+  if (name === "chat") chatAiApplyVisibility(); // nhân viên không thấy ô cài đặt AI
   // Vào tab Bán hàng trên điện thoại: chỉ hiện phần tìm kiếm hàng hóa.
   if (name === "pos" && typeof setPosMobileView === "function") setPosMobileView("pick");
   window.scrollTo({ top: 0 });
@@ -4305,14 +4306,21 @@ function chatAiAvatarSelectedId(cfg) {
   if (saved && !saved.startsWith("data:") && CHAT_BOT_AVATARS.some((p) => p.id === saved)) return saved;
   return CHAT_BOT_AVATARS[0].id;
 }
+// Ẩn/hiện ô cài đặt AI theo vai trò (v172-dev): chỉ Quản trị thấy; nhân viên
+// chỉ thấy khung chat + Sổ ghi chép. Gọi lại mỗi lần vào tab Chat để luôn
+// đúng với tài khoản đang đăng nhập (trước đây chỉ kiểm tra 1 lần lúc mở app).
+function chatAiApplyVisibility() {
+  const box = $("#chatAiBox");
+  if (!box) return;
+  box.style.display = isAdminUser() ? "" : "none";
+}
 function chatAiInit() {
   if (chatAiWired) return;
   const box = $("#chatAiBox");
   if (!box) return;
   chatAiWired = true;
-  const me = Auth.me();
-  box.style.display = me && me.role === "Quản trị" ? "" : "none";
-  if (!me || me.role !== "Quản trị") return;
+  chatAiApplyVisibility();
+  if (!isAdminUser()) return;
   $("#chatAiProvider").addEventListener("change", () => chatAiLoadProvider());
   $("#chatAiShowKey").addEventListener("click", () => {
     const inp = $("#chatAiKey");
