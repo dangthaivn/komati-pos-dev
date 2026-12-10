@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v169-dev";
+const APP_VERSION = "v170-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3793,15 +3793,32 @@ const CHAT_BOT_ID = "bot";
 const CHAT_BOT_NAME = "Trợ lý KOMATI"; // tên mặc định — Sếp đổi được trong ô cài đặt AI
 const CHAT_BOT_ROLE = "Trợ lý";
 // Tên + ảnh đại diện của bot (Sếp đổi trong ô cài đặt AI, lưu trong
-// settings.aiBot; để trống thì về tên mặc định + icon 🤖).
+// settings.aiBot; tên để trống thì về tên mặc định, avatar chưa chọn thì 🤖).
 function chatBotName() {
   const n = String(((DB.get().settings || {}).aiBot || {}).botName || "").trim();
   return n || CHAT_BOT_NAME;
 }
+// 8 ảnh đại diện mặc định cho bot (v170-dev): Sếp chọn 1 trong 8, không cần
+// tải ảnh lên. Lưu trong settings.aiBot.botAvatar dưới dạng id (vd "orange");
+// giá trị data: cũ (ảnh từng tải lên, v165–v169) vẫn hiển thị như trước.
+const CHAT_BOT_AVATARS = [
+  { id: "robot", emoji: "🤖", bg: "#3b82f6", label: "Robot" },
+  { id: "orange", emoji: "🍊", bg: "#f97316", label: "Cam" },
+  { id: "apple", emoji: "🍎", bg: "#ef4444", label: "Táo" },
+  { id: "cat", emoji: "🐱", bg: "#ec4899", label: "Mèo" },
+  { id: "fox", emoji: "🦊", bg: "#b45309", label: "Cáo" },
+  { id: "star", emoji: "⭐", bg: "#eab308", label: "Sao" },
+  { id: "leaf", emoji: "🌿", bg: "#22c55e", label: "Lá" },
+  { id: "sun", emoji: "☀️", bg: "#f59e0b", label: "Nắng" },
+];
+function chatBotAvatarPreset(id) { return CHAT_BOT_AVATARS.find((p) => p.id === id) || CHAT_BOT_AVATARS[0]; }
 function chatBotAvatar() { return String(((DB.get().settings || {}).aiBot || {}).botAvatar || ""); }
 function chatBotLabel() {
   const av = chatBotAvatar();
-  return av ? `<img class="chat-avatar" src="${av}" alt="">${esc(chatBotName())}` : `🤖 ${esc(chatBotName())}`;
+  const name = esc(chatBotName());
+  if (av && av.startsWith("data:")) return `<img class="chat-avatar" src="${av}" alt="">${name}`;
+  if (av) { const p = chatBotAvatarPreset(av); return `<span class="chat-avatar" style="background:${p.bg}">${p.emoji}</span>${name}`; }
+  return `🤖 ${name}`;
 }
 let chatUnsub = null;
 let chatListSig = ""; // id:createdAt của danh sách đang hiển thị
@@ -4270,30 +4287,22 @@ async function chatAiMaybeReply(list) {
   }
 }
 // --- Ô cài đặt AI trong tab Chat (chỉ Quản trị thấy) ---
-let chatAiAvatarPending = null; // ảnh mới chọn, chưa bấm Lưu
-let chatAiAvatarCleared = false; // đã bấm Xóa ảnh, chưa bấm Lưu
-// Thu ảnh đại diện về 96×96 (cắt vuông giữa ảnh, JPEG) để lưu gọn trong settings.
-function chatAiResizeAvatar(file) {
-  return new Promise((resolve, reject) => {
-    if (!file || !/^image\//.test(file.type || "")) { reject(new Error("not-image")); return; }
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("read"));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("image"));
-      img.onload = () => {
-        const size = 96;
-        const cv = document.createElement("canvas");
-        cv.width = size; cv.height = size;
-        const ctx = cv.getContext("2d");
-        const s = Math.min(img.width, img.height);
-        ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
-        resolve(cv.toDataURL("image/jpeg", 0.8));
-      };
-      img.src = reader.result;
-    };
-    reader.readAsDataURL(file);
-  });
+let chatAiAvatarPending; // id avatar mới chọn, chưa bấm Lưu (undefined = chưa đổi)
+// Vẽ 8 nút chọn ảnh đại diện (v170-dev); nút đang chọn có viền xanh.
+function chatAiRenderAvatars(selectedId) {
+  const wrap = $("#chatAiAvatars");
+  if (!wrap) return;
+  wrap.innerHTML = CHAT_BOT_AVATARS.map((p) => `<button type="button" class="chat-ai-avatar-opt${p.id === selectedId ? " selected" : ""}" data-avatar="${p.id}" style="background:${p.bg}" title="${p.label}" aria-label="Avatar ${p.label}">${p.emoji}</button>`).join("");
+  wrap.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    chatAiAvatarPending = b.dataset.avatar;
+    chatAiRenderAvatars(chatAiAvatarPending);
+  }));
+}
+function chatAiAvatarSelectedId(cfg) {
+  if (chatAiAvatarPending !== undefined) return chatAiAvatarPending;
+  const saved = String(cfg.botAvatar || "");
+  if (saved && !saved.startsWith("data:") && CHAT_BOT_AVATARS.some((p) => p.id === saved)) return saved;
+  return "robot";
 }
 function chatAiInit() {
   if (chatAiWired) return;
@@ -4310,21 +4319,6 @@ function chatAiInit() {
     inp.type = show ? "text" : "password";
     $("#chatAiShowKey").textContent = show ? "Ẩn" : "Hiện";
   });
-  $("#chatAiAvatarFile").addEventListener("change", async (e) => {
-    const f = e.target.files && e.target.files[0];
-    if (!f) return;
-    try {
-      chatAiAvatarPending = await chatAiResizeAvatar(f);
-      chatAiAvatarCleared = false;
-      const prev = $("#chatAiAvatarPrev");
-      prev.src = chatAiAvatarPending;
-      prev.hidden = false;
-      $("#chatAiAvatarX").hidden = false;
-    } catch (err) { notify("Ảnh này không dùng được, chọn ảnh khác nhé."); }
-    e.target.value = "";
-  });
-  $("#chatAiAvatarClear").addEventListener("click", () => chatAiClearAvatar());
-  $("#chatAiAvatarX").addEventListener("click", () => chatAiClearAvatar());
   $("#chatAiSave").addEventListener("click", async () => {
     const cfg = chatAiConfig();
     cfg.provider = $("#chatAiProvider").value;
@@ -4335,15 +4329,13 @@ function chatAiInit() {
     if (mdl) cfg.models[cfg.provider] = mdl; else delete cfg.models[cfg.provider];
     cfg.botName = $("#chatAiBotName").value.trim().slice(0, 30);
     cfg.personality = $("#chatAiPersonality").value;
-    if (chatAiAvatarCleared) cfg.botAvatar = "";
-    else if (chatAiAvatarPending) cfg.botAvatar = chatAiAvatarPending;
+    if (chatAiAvatarPending !== undefined) cfg.botAvatar = chatAiAvatarPending;
     cfg.systemPrompt = $("#chatAiPrompt").value.trim(); // trống = dùng hướng dẫn mặc định
     try {
       await chatAiSaveConfig(cfg);
       notify(`Đã lưu cài đặt AI (${CHAT_AI_PROVIDERS[cfg.provider].label}).`);
     } catch (e) { notify("Lưu chưa được, kiểm tra mạng rồi thử lại."); return; }
-    chatAiAvatarPending = null;
-    chatAiAvatarCleared = false;
+    chatAiAvatarPending = undefined;
     chatAiRefreshStatus();
   });
   chatAiRefresh();
@@ -4356,25 +4348,14 @@ function chatAiLoadProvider() {
   $("#chatAiModel").placeholder = CHAT_AI_PROVIDERS[prov].model;
   chatAiRefreshStatus();
 }
-function chatAiClearAvatar() {
-  chatAiAvatarPending = null;
-  chatAiAvatarCleared = true;
-  const prev = $("#chatAiAvatarPrev");
-  prev.removeAttribute("src");
-  prev.hidden = true;
-  $("#chatAiAvatarX").hidden = true;
-}
 function chatAiRefresh() {
   const cfg = chatAiConfig();
   $("#chatAiProvider").value = cfg.provider;
   $("#chatAiEnabled").checked = cfg.enabled;
   $("#chatAiBotName").value = cfg.botName || "";
   $("#chatAiPersonality").value = CHAT_AI_PERSONALITIES[cfg.personality] ? cfg.personality : "than-thien";
-  const prev = $("#chatAiAvatarPrev");
-  const xBtn = $("#chatAiAvatarX");
-  if (cfg.botAvatar) { prev.src = cfg.botAvatar; prev.hidden = false; xBtn.hidden = false; } else { prev.removeAttribute("src"); prev.hidden = true; xBtn.hidden = true; }
-  chatAiAvatarPending = null;
-  chatAiAvatarCleared = false;
+  chatAiAvatarPending = undefined;
+  chatAiRenderAvatars(chatAiAvatarSelectedId(cfg));
   $("#chatAiPrompt").value = cfg.systemPrompt || CHAT_AI_DEFAULT_PROMPT;
   chatAiLoadProvider();
 }
