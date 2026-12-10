@@ -286,6 +286,11 @@
       </div>
       <p class="muted">Tin nhắn lưu chung cho cả cửa hàng: ca sau vào vẫn đọc được bàn giao của ca trước. Trợ lý KOMATI tự đăng tóm tắt đơn giao hôm nay và cảnh báo hàng sắp hết hạn mỗi ngày.</p>
       <!-- Máy tính: chat 1/2 — Sổ ghi chép 1/2. Điện thoại: xếp dọc (v162-dev). -->
+      <div class="chat-layout">
+      <div class="chat-col">
+      <!-- Cài đặt AI cho Trợ lý KOMATI (v163-dev): chỉ Quản trị thấy — chọn
+           hãng AI, dán key của hãng đó (mỗi hãng 1 key riêng, đổi hãng
+           không mất key hãng cũ), bật/tắt bot trả lời khi được @. -->
       <div class="card chat-ai-card" id="chatAiBox" style="display:none">
         <div class="chat-ai-head">
           <h3>🤖 AI cho Trợ lý KOMATI</h3>
@@ -312,7 +317,7 @@
           </label>
           <button class="btn btn-primary" type="button" id="chatAiSave">Lưu</button>
         </div>
-        <!-- Tên bot + Tính cách bot + Ảnh đại diện (v167-dev): cả 3 về 1 dòng — hộp AI đã đưa lên toàn chiều rộng tab (trước đây nằm trong cột chat hẹp 1/2 màn hình nên không đủ chỗ). -->
+        <!-- Tên bot + Tính cách bot + Ảnh đại diện (v168-dev): cả 3 về 1 dòng trong cột trái 60%. -->
         <div class="chat-ai-line">
           <span class="chat-ai-group chat-ai-group-name">
             <span class="chat-ai-lab">Tên bot</span>
@@ -345,11 +350,6 @@
         </label>
         <p class="muted" id="chatAiStatus" style="margin:6px 0 0"></p>
       </div>
-      <div class="chat-layout">
-      <div class="chat-col">
-      <!-- Cài đặt AI cho Trợ lý KOMATI (v163-dev): chỉ Quản trị thấy — chọn
-           hãng AI, dán key của hãng đó (mỗi hãng 1 key riêng, đổi hãng
-           không mất key hãng cũ), bật/tắt bot trả lời khi được @. -->
       <div class="card chat-card">
         <div id="chatList" class="chat-list"></div>
         <form id="chatForm" class="chat-form" autocomplete="off">

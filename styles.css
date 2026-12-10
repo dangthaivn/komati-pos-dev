@@ -991,8 +991,9 @@ select.mini-input { width: auto; }
   .chat-list { max-height: calc(100vh - 300px); min-height: 220px; }
 }
 /* ===== SỔ GHI CHÉP trong tab Chat KOMATI (v162-dev) ===== */
-/* Máy tính: chat 1/2 — sổ 1/2. Điện thoại: xếp dọc (chat trên, sổ dưới). */
-.chat-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+/* Máy tính: cột trái (hộp AI + khung chat) 60% — Sổ ghi chép 40% (v168-dev).
+   Điện thoại: xếp dọc (chat trên, sổ dưới). */
+.chat-layout { display: grid; grid-template-columns: 3fr 2fr; gap: 12px; align-items: start; }
 .chat-layout > .card, .chat-layout > .chat-col { min-width: 0; }
 .chat-col { display: flex; flex-direction: column; gap: 12px; }
 /* Ô cài đặt AI cho Trợ lý KOMATI (v163-dev): chỉ Quản trị thấy. */
@@ -1008,13 +1009,15 @@ select.mini-input { width: auto; }
 /* Dòng nhãn + ô nhập cùng dòng trong hộp AI (v166-dev); 3 nhóm Tên/Tính cách/Ảnh chung 1 dòng (v167-dev), điện thoại tự xuống dòng. */
 .chat-ai-line { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .chat-ai-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.chat-ai-group-name { flex: 0 1 260px; }
+.chat-ai-group-name { flex: 0 1 190px; }
+/* Nút trong dòng Tên/Tính cách/Ảnh gọn hơn để cả 3 nhóm vừa 1 dòng trong cột 60% (v168-dev). */
+.chat-ai-group .btn { padding: 8px 10px; font-size: 13px; }
 .chat-ai-lab { flex: 0 0 auto; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .chat-ai-group input[type=text] { flex: 1; min-width: 0; width: auto; margin-top: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff; }
 .chat-ai-group select { flex: 0 0 auto; margin-top: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff; }
 .chat-ai-avatar-box { position: relative; flex: 0 0 auto; }
 .chat-ai-avatar-x { position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; border-radius: 50%; border: none; background: var(--red); color: #fff; font-size: 13px; line-height: 1; cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; }
-.chat-ai-avatar-prev { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
+.chat-ai-avatar-prev { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }
 /* Ảnh đại diện của bot trong tin nhắn chat. */
 .chat-avatar { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; vertical-align: -4px; margin-right: 2px; }
 .chat-ai-key-wrap { display: flex; gap: 6px; }
