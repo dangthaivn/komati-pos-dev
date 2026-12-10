@@ -302,12 +302,34 @@
               <option value="gemini">Gemini</option>
               <option value="openai">ChatGPT</option>
               <option value="anthropic">Muse</option>
+              <option value="deepseek">DeepSeek</option>
+              <option value="groq">Groq</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="mistral">Mistral</option>
+              <option value="xai">Grok (xAI)</option>
             </select>
+          </label>
+          <label class="chat-ai-model-label">Model
+            <input id="chatAiModel" type="text" placeholder="vd: deepseek-chat" autocomplete="off" aria-label="Model">
           </label>
           <label class="chat-ai-key-label">API key
             <span class="chat-ai-key-wrap"><input id="chatAiKey" type="password" placeholder="Dán API key…" autocomplete="off" aria-label="API key"><button type="button" class="btn btn-outline" id="chatAiShowKey">Hiện</button></span>
           </label>
           <button class="btn btn-primary" type="button" id="chatAiSave">Lưu</button>
+        </div>
+        <!-- Tên + ảnh đại diện của bot (v165-dev): đổi tên thì @ gợi ý, tin nhắn bot và chip nhắc tên đều đổi theo. -->
+        <div class="chat-ai-row">
+          <label class="chat-ai-name-label">Tên bot
+            <input id="chatAiBotName" type="text" maxlength="30" placeholder="Trợ lý KOMATI" autocomplete="off" aria-label="Tên bot">
+          </label>
+          <div class="chat-ai-field">Ảnh đại diện
+            <span class="chat-ai-avatar-wrap">
+              <img id="chatAiAvatarPrev" class="chat-ai-avatar-prev" alt="" hidden>
+              <label class="btn btn-outline" for="chatAiAvatarFile" style="cursor:pointer">Chọn ảnh</label>
+              <input id="chatAiAvatarFile" type="file" accept="image/*" hidden>
+              <button type="button" class="btn btn-outline" id="chatAiAvatarClear">Xóa</button>
+            </span>
+          </div>
         </div>
         <label class="chat-ai-prompt-label">Hướng dẫn cho bot (prompt) — bot làm theo hướng dẫn này khi trả lời
           <textarea id="chatAiPrompt" rows="4" maxlength="2000" placeholder="Ví dụ: Bạn là Trợ lý KOMATI, trả lời ngắn gọn bằng tiếng Việt, chỉ dùng số liệu cửa hàng cung cấp, không bịa số…"></textarea>

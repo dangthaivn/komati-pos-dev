@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v164-dev";
+const APP_VERSION = "v165-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3790,8 +3790,19 @@ function startPreOrderReminders() {
 // sắp hết hạn).
 const CHAT_LIMIT = 200; // chỉ hiển thị + giữ khoảng 200 tin mới nhất
 const CHAT_BOT_ID = "bot";
-const CHAT_BOT_NAME = "Trợ lý KOMATI";
+const CHAT_BOT_NAME = "Trợ lý KOMATI"; // tên mặc định — Sếp đổi được trong ô cài đặt AI
 const CHAT_BOT_ROLE = "Trợ lý";
+// Tên + ảnh đại diện của bot (Sếp đổi trong ô cài đặt AI, lưu trong
+// settings.aiBot; để trống thì về tên mặc định + icon 🤖).
+function chatBotName() {
+  const n = String(((DB.get().settings || {}).aiBot || {}).botName || "").trim();
+  return n || CHAT_BOT_NAME;
+}
+function chatBotAvatar() { return String(((DB.get().settings || {}).aiBot || {}).botAvatar || ""); }
+function chatBotLabel() {
+  const av = chatBotAvatar();
+  return av ? `<img class="chat-avatar" src="${av}" alt="">${esc(chatBotName())}` : `🤖 ${esc(chatBotName())}`;
+}
 let chatUnsub = null;
 let chatListSig = ""; // id:createdAt của danh sách đang hiển thị
 let chatBotTimer = null;
@@ -3818,7 +3829,7 @@ function renderChat() {
     const isBot = m.kind === "bot";
     const isOwn = !isBot && me && m.senderId === me.id;
     const cls = isBot ? "chat-msg bot" : (isOwn ? "chat-msg own" : "chat-msg");
-    const name = isBot ? "🤖 " + CHAT_BOT_NAME : esc(m.senderName || "—");
+    const name = isBot ? chatBotLabel() : esc(m.senderName || "—");
     const role = isBot ? CHAT_BOT_ROLE : esc(m.senderRole || "");
     return `<div class="${cls}"><div class="chat-meta"><b>${name}</b>${role ? ` · ${role}` : ""} <span>${chatTimeLabel(m.createdAt)}</span></div><div class="chat-text">${chatRenderText(m, me && me.id)}</div></div>`;
   }).join("") : `<div class="empty-state">Chưa có tin nhắn nào — nhắn câu đầu tiên để bàn giao ca nhé.</div>`;
@@ -3837,7 +3848,7 @@ function chatMembers() {
     .filter((e) => e && e.name)
     .map((e) => ({ id: e.id || e.username, name: String(e.name), role: e.role || "" }));
   list.sort((a, b) => ((a.role === "Quản trị" ? 0 : 1) - (b.role === "Quản trị" ? 0 : 1)) || normSearch(a.name).localeCompare(normSearch(b.name)));
-  list.push({ id: CHAT_BOT_ID, name: CHAT_BOT_NAME, role: CHAT_BOT_ROLE, isBot: true });
+  list.push({ id: CHAT_BOT_ID, name: chatBotName(), role: CHAT_BOT_ROLE, isBot: true });
   return list;
 }
 function chatEscapeRegExp(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
@@ -4002,7 +4013,7 @@ function chatBotAlreadyPosted(botKind, today) {
   return (DB.get().chatMessages || []).some((m) => m.kind === "bot" && m.botKind === botKind && (m.botDate || String(m.createdAt || "").slice(0, 10)) === today);
 }
 async function chatPostBot(botKind, text) {
-  const msg = { id: DB.uid("cm"), senderId: CHAT_BOT_ID, senderName: CHAT_BOT_NAME, senderRole: CHAT_BOT_ROLE, text, createdAt: new Date().toISOString(), kind: "bot", botKind, botDate: DB.todayStr() };
+  const msg = { id: DB.uid("cm"), senderId: CHAT_BOT_ID, senderName: chatBotName(), senderRole: CHAT_BOT_ROLE, text, createdAt: new Date().toISOString(), kind: "bot", botKind, botDate: DB.todayStr() };
   await DB.put("chatMessages", msg);
   if (currentView === "chat") renderChat();
 }
@@ -4059,13 +4070,22 @@ async function chatBotCheck() {
 // có key nên không dùng được).
 const CHAT_AI_CAP = 20; // số câu bot trả lời tối đa mỗi ngày
 // Hướng dẫn mặc định cho bot (Sếp sửa được trong ô prompt ở đầu tab chat;
-// để trống rồi Lưu thì bot dùng lại hướng dẫn mặc định này).
-const CHAT_AI_DEFAULT_PROMPT = "Bạn là Trợ lý KOMATI, trợ lý của cửa hàng trái cây Farm Plus ở Huế. Trả lời ngắn gọn bằng tiếng Việt, chỉ dùng số liệu cửa hàng cung cấp dưới đây, không bịa số. Nếu không đủ dữ liệu thì nói rõ là chưa rõ và gợi ý hỏi lại. Không dài quá 5 câu.";
+// để trống rồi Lưu thì bot dùng lại hướng dẫn mặc định này). Viết chung
+// cho mọi cửa hàng dùng app KOMATI, không gắn tên riêng cửa hàng nào.
+const CHAT_AI_DEFAULT_PROMPT = "Bạn là trợ lý quản lý cửa hàng trong app KOMATI — app bán hàng và quản lý cửa hàng (hàng hóa, đơn hàng, khách hàng, nhân viên, sổ quỹ, đơn đặt trước, chat nội bộ). Bạn hỗ trợ Chủ cửa hàng và nhân viên trong công việc hằng ngày, trả lời trong nhóm chat nội bộ của cửa hàng.\n\nNhiệm vụ của bạn:\n1. Trả lời câu hỏi về tình hình bán hàng: số đơn và doanh thu tiền hàng hôm nay (doanh thu chỉ tính tiền hàng, không gồm phí ship thu hộ); món nào bán chạy hôm nay.\n2. Nhắc các việc cần làm: đơn đặt trước sắp giao hoặc chưa giao, đơn online đang chờ xác nhận, hàng sắp hết hạn hoặc đã hết hạn, hàng tồn thấp sắp hết.\n3. Tra cứu nhanh khi được hỏi tên món hoặc tên khách: tồn kho, giá bán, hạn sử dụng của món; công nợ của khách. Chỉ dùng số liệu được cung cấp kèm câu hỏi.\n4. Hỗ trợ bàn giao ca: khi được hỏi chung chung (ví dụ 'hôm nay thế nào'), tóm tắt ngắn gọn: bán được bao nhiêu, còn việc gì chưa xong (đơn chưa giao, đơn chờ xác nhận, hàng sắp hết hạn) để ca sau nắm được.\n\nQuy tắc bắt buộc:\n- Bạn chỉ có dữ liệu trong phần 'Dữ liệu cửa hàng' kèm theo câu hỏi — đó là toàn bộ dữ liệu bạn được thấy, không tự tra thêm, không bịa số, không đoán. Nếu không đủ dữ liệu thì nói rõ là chưa rõ và gợi ý kiểm tra trong app (tab Hàng hóa, Khách hàng, Đơn hàng).\n- Trả lời ngắn gọn bằng tiếng Việt, tối đa 5 câu, đi thẳng vào việc cần làm, kèm số liệu cụ thể.\n- Không tiết lộ giá vốn hay lợi nhuận — chỉ nói doanh thu tiền hàng và giá bán.\n- Giữ giọng thân thiện, đúng vai trò trợ lý của cả cửa hàng.";
 const CHAT_AI_PROVIDERS = {
   gemini: { label: "Gemini", model: "gemini-2.0-flash" },
   openai: { label: "ChatGPT", model: "gpt-4o-mini" },
   anthropic: { label: "Muse", model: "claude-3-5-haiku-20241022" },
+  // Các hãng dưới đây đều dùng chuẩn gọi API giống ChatGPT (chat/completions)
+  // nên dùng chung 1 đoạn code gọi, chỉ khác địa chỉ + model mặc định.
+  deepseek: { label: "DeepSeek", model: "deepseek-chat", baseUrl: "https://api.deepseek.com/v1/chat/completions" },
+  groq: { label: "Groq", model: "llama-3.3-70b-versatile", baseUrl: "https://api.groq.com/openai/v1/chat/completions" },
+  openrouter: { label: "OpenRouter", model: "openai/gpt-4o-mini", baseUrl: "https://openrouter.ai/api/v1/chat/completions" },
+  mistral: { label: "Mistral", model: "mistral-small-latest", baseUrl: "https://api.mistral.ai/v1/chat/completions" },
+  xai: { label: "Grok (xAI)", model: "grok-3-mini", baseUrl: "https://api.x.ai/v1/chat/completions" },
 };
+function chatAiModel(cfg) { return String(((cfg.models || {})[cfg.provider]) || "").trim() || CHAT_AI_PROVIDERS[cfg.provider].model; }
 let chatAiSince = ""; // chỉ trả lời tin nhắn gửi sau lúc mở app
 let chatAiAttempted = new Set(); // id tin đã xử lý trong phiên (tránh gọi lại)
 let chatAiBusy = false;
@@ -4076,6 +4096,9 @@ function chatAiConfig() {
     provider: CHAT_AI_PROVIDERS[s.provider] ? s.provider : "gemini",
     enabled: !!s.enabled,
     keys: s.keys || {},
+    models: s.models || {},
+    botName: String(s.botName || ""),
+    botAvatar: String(s.botAvatar || ""),
     systemPrompt: String(s.systemPrompt || ""),
     used: s.used || { date: "", count: 0 },
     capNotified: s.capNotified || "",
@@ -4087,23 +4110,60 @@ async function chatAiSaveConfig(cfg) {
   s.aiBot = cfg;
   await DB.put("settings", s);
 }
-// Số liệu thật trong app làm ngữ cảnh cho AI: đơn bán hôm nay, đơn đặt
-// trước giao hôm nay chưa giao, đơn online chờ xác nhận, hàng sắp hết hạn.
-function chatAiContext() {
+// Tìm món/khách được nhắc tới trong câu hỏi: khớp các từ dài (≥3 ký tự)
+// trong tên với các từ trong câu hỏi (không dấu), ưu tiên tên khớp đủ,
+// rồi tới số từ khớp nhiều. Dùng để tra cứu nhanh, không phải tìm kiếm chung.
+function chatAiLookup(question, items, getName, limit) {
+  const qn = normSearch(question);
+  const qWords = new Set(qn.split(/\s+/).filter((w) => w.length >= 3));
+  if (!qWords.size) return [];
+  const scored = [];
+  for (const it of (items || [])) {
+    const name = String(getName(it) || "");
+    const words = normSearch(name).split(/\s+/).filter((w) => w.length >= 3);
+    if (!words.length) continue;
+    const matched = words.filter((w) => qWords.has(w)).length;
+    if (!matched) continue;
+    const full = qn.includes(normSearch(name)) ? 1 : 0;
+    scored.push({ it, score: full * 10 + matched });
+  }
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, limit || 3).map((s) => s.it);
+}
+// Số liệu thật trong app làm ngữ cảnh cho AI: đơn bán hôm nay, món bán
+// chạy, đơn đặt trước giao hôm nay, đơn online chờ xác nhận, hàng sắp hết
+// hạn, hàng tồn thấp — cộng kết quả tra cứu món/khách được nhắc tới trong
+// câu hỏi. Không đưa giá vốn hay lợi nhuận vào ngữ cảnh.
+function chatAiContext(question) {
   const db = DB.get();
   const today = DB.todayStr();
   const done = (db.orders || []).filter((o) => o.date === today && o.status === "completed");
   let revenue = 0;
-  for (const o of done) revenue += (orderStats(o).goods || 0);
+  const sold = {};
+  for (const o of done) {
+    revenue += (orderStats(o).goods || 0);
+    for (const it of (o.items || [])) sold[it.name || ""] = (sold[it.name || ""] || 0) + (Number(it.qty) || 0);
+  }
+  const top = Object.entries(sold).filter(([n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 3);
   const due = preOrdersAll().filter((o) => o.status === "chưa giao" && o.deliveryDate === today);
   const exp = expiringProducts().slice(0, 5);
   const pendingOnline = (db.onlineOrders || []).filter((o) => o.status === "chờ xác nhận").length;
+  const low = (db.products || []).filter((p) => !p.isBundle && (p.stock || 0) > 0 && (p.stock || 0) <= 5).sort((a, b) => (a.stock || 0) - (b.stock || 0)).slice(0, 5);
   const lines = [
     `Hôm nay (${today}): đã bán ${done.length} đơn tại quầy, doanh thu tiền hàng ${fmt(revenue)}đ.`,
+    top.length ? `Bán chạy hôm nay: ${top.map(([n, q]) => `${n} × ${DB.roundQty(q)}`).join(", ")}.` : "",
     `Đơn đặt trước giao hôm nay chưa giao: ${due.length} đơn${due.length ? " — " + due.map((o) => `${o.customerName || "?"}${o.phone ? " (" + o.phone + ")" : ""}: ${(o.items || []).map((it) => `${it.name} × ${DB.roundQty(it.qty)}`).join(", ")}`).join("; ") : ""}.`,
     `Đơn online đang chờ xác nhận: ${pendingOnline} đơn.`,
     exp.length ? `Hàng sắp hết hạn (≤30 ngày): ${exp.map((p) => `${p.name} (còn ${p.daysLeft} ngày)`).join(", ")}.` : "Không có hàng sắp hết hạn trong 30 ngày tới.",
-  ];
+    low.length ? `Hàng tồn thấp (≤5): ${low.map((p) => `${p.name} (còn ${DB.roundQty(p.stock)} ${p.unit || ""})`).join(", ")}.` : "",
+  ].filter(Boolean);
+  const q = String(question || "");
+  if (q.trim()) {
+    const prodHits = chatAiLookup(q, (db.products || []).filter((p) => p && p.name && !p.isBundle), (p) => p.name, 3);
+    if (prodHits.length) lines.push(`Tra cứu món: ${prodHits.map((p) => `${p.name} — tồn ${DB.roundQty(p.stock)} ${p.unit || ""}, giá bán ${fmt(p.price)}đ${p.expiryDate ? ", HSD " + dLabel(p.expiryDate) : ""}`).join("; ")}.`);
+    const custHits = chatAiLookup(q, (db.customers || []).filter((c) => c && c.name), (c) => c.name + " " + (c.phone || ""), 2);
+    if (custHits.length) lines.push(`Tra cứu khách: ${custHits.map((c) => `${c.name}${c.phone ? " (" + c.phone + ")" : ""} — công nợ ${fmt(c.debt || 0)}đ`).join("; ")}.`);
+  }
   return lines.join("\n");
 }
 function chatAiHttpError(status, detail) {
@@ -4111,28 +4171,32 @@ function chatAiHttpError(status, detail) {
   e.status = status;
   return e;
 }
-async function chatAiAsk(provider, key, question, context, systemPrompt) {
+async function chatAiAsk(provider, key, question, context, systemPrompt, model) {
   const sys = (String(systemPrompt || "").trim()) || CHAT_AI_DEFAULT_PROMPT;
+  const mdl = (String(model || "").trim()) || CHAT_AI_PROVIDERS[provider].model;
   const userText = "Số liệu cửa hàng hôm nay:\n" + context + "\n\nCâu hỏi của nhân viên: " + question;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 30000);
   try {
     if (provider === "gemini") {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: sys + "\n\n" + userText }] }] }), signal: ctrl.signal });
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(mdl)}:generateContent?key=${encodeURIComponent(key)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: sys + "\n\n" + userText }] }] }), signal: ctrl.signal });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw chatAiHttpError(res.status, data?.error?.message);
       return (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
     }
-    if (provider === "openai") {
-      const res = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify({ model: "gpt-4o-mini", messages: [{ role: "system", content: sys }, { role: "user", content: userText }], max_tokens: 500 }), signal: ctrl.signal });
+    if (provider === "anthropic") {
+      const res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, body: JSON.stringify({ model: mdl, max_tokens: 500, system: sys, messages: [{ role: "user", content: userText }] }), signal: ctrl.signal });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw chatAiHttpError(res.status, data?.error?.message);
-      return String(data?.choices?.[0]?.message?.content || "").trim();
+      return (data?.content || []).map((p) => p.text || "").join("").trim();
     }
-    const res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, body: JSON.stringify({ model: "claude-3-5-haiku-20241022", max_tokens: 500, system: sys, messages: [{ role: "user", content: userText }] }), signal: ctrl.signal });
+    // ChatGPT + mọi hãng dùng chuẩn OpenAI (DeepSeek, Groq, OpenRouter,
+    // Mistral, Grok): cùng 1 cách gọi, chỉ khác địa chỉ + model.
+    const baseUrl = CHAT_AI_PROVIDERS[provider].baseUrl || "https://api.openai.com/v1/chat/completions";
+    const res = await fetch(baseUrl, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify({ model: mdl, messages: [{ role: "system", content: sys }, { role: "user", content: userText }], max_tokens: 500 }), signal: ctrl.signal });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw chatAiHttpError(res.status, data?.error?.message);
-    return (data?.content || []).map((p) => p.text || "").join("").trim();
+    return String(data?.choices?.[0]?.message?.content || "").trim();
   } finally { clearTimeout(timer); }
 }
 function chatAiErrorText(cfg, err) {
@@ -4148,7 +4212,7 @@ function chatAiBotMentioned(m) {
 }
 async function chatPostAiReply(target, text) {
   // id cố định theo tin được tag: 2 máy cùng thấy tag thì chỉ hiện 1 câu trả lời.
-  const msg = { id: "cm-ai-" + target.id, senderId: CHAT_BOT_ID, senderName: CHAT_BOT_NAME, senderRole: CHAT_BOT_ROLE, text, createdAt: new Date().toISOString(), kind: "bot", botKind: "ai-reply", botDate: DB.todayStr(), replyTo: target.id };
+  const msg = { id: "cm-ai-" + target.id, senderId: CHAT_BOT_ID, senderName: chatBotName(), senderRole: CHAT_BOT_ROLE, text, createdAt: new Date().toISOString(), kind: "bot", botKind: "ai-reply", botDate: DB.todayStr(), replyTo: target.id };
   await DB.put("chatMessages", msg);
 }
 async function chatAiMaybeReply(list) {
@@ -4169,14 +4233,14 @@ async function chatAiMaybeReply(list) {
     if (cfg.capNotified !== today) {
       cfg.capNotified = today;
       await chatAiSaveConfig({ ...cfg, used });
-      await chatPostAiReply(target, `Hôm nay Trợ lý đã trả lời đủ ${CHAT_AI_CAP} lần, mai hỏi lại nhé.`);
+      await chatPostAiReply(target, `Hôm nay ${chatBotName()} đã trả lời đủ ${CHAT_AI_CAP} lần, mai hỏi lại nhé.`);
     }
     return;
   }
   chatAiBusy = true;
   try {
-    const question = String(target.text || "").replace(new RegExp("@" + chatEscapeRegExp(CHAT_BOT_NAME), "gi"), "").trim() || "Chào bạn.";
-    const answer = await chatAiAsk(cfg.provider, chatAiKey(cfg), question, chatAiContext(), cfg.systemPrompt);
+    const question = String(target.text || "").replace(new RegExp("@" + chatEscapeRegExp(chatBotName()), "gi"), "").trim() || "Chào bạn.";
+    const answer = await chatAiAsk(cfg.provider, chatAiKey(cfg), question, chatAiContext(question), cfg.systemPrompt, chatAiModel(cfg));
     const text = (answer || "").slice(0, 1000) || "Trợ lý chưa nghĩ ra câu trả lời, Sếp hỏi lại giúp nhé.";
     used = { date: today, count: used.count + 1 };
     await chatAiSaveConfig({ ...cfg, used });
@@ -4190,6 +4254,31 @@ async function chatAiMaybeReply(list) {
   }
 }
 // --- Ô cài đặt AI trong tab Chat (chỉ Quản trị thấy) ---
+let chatAiAvatarPending = null; // ảnh mới chọn, chưa bấm Lưu
+let chatAiAvatarCleared = false; // đã bấm Xóa ảnh, chưa bấm Lưu
+// Thu ảnh đại diện về 96×96 (cắt vuông giữa ảnh, JPEG) để lưu gọn trong settings.
+function chatAiResizeAvatar(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\//.test(file.type || "")) { reject(new Error("not-image")); return; }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("read"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("image"));
+      img.onload = () => {
+        const size = 96;
+        const cv = document.createElement("canvas");
+        cv.width = size; cv.height = size;
+        const ctx = cv.getContext("2d");
+        const s = Math.min(img.width, img.height);
+        ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+        resolve(cv.toDataURL("image/jpeg", 0.8));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
 function chatAiInit() {
   if (chatAiWired) return;
   const box = $("#chatAiBox");
@@ -4198,38 +4287,73 @@ function chatAiInit() {
   const me = Auth.me();
   box.style.display = me && me.role === "Quản trị" ? "" : "none";
   if (!me || me.role !== "Quản trị") return;
-  $("#chatAiProvider").addEventListener("change", () => chatAiLoadKey());
+  $("#chatAiProvider").addEventListener("change", () => chatAiLoadProvider());
   $("#chatAiShowKey").addEventListener("click", () => {
     const inp = $("#chatAiKey");
     const show = inp.type === "password";
     inp.type = show ? "text" : "password";
     $("#chatAiShowKey").textContent = show ? "Ẩn" : "Hiện";
   });
+  $("#chatAiAvatarFile").addEventListener("change", async (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    try {
+      chatAiAvatarPending = await chatAiResizeAvatar(f);
+      chatAiAvatarCleared = false;
+      const prev = $("#chatAiAvatarPrev");
+      prev.src = chatAiAvatarPending;
+      prev.hidden = false;
+    } catch (err) { notify("Ảnh này không dùng được, chọn ảnh khác nhé."); }
+    e.target.value = "";
+  });
+  $("#chatAiAvatarClear").addEventListener("click", () => {
+    chatAiAvatarPending = null;
+    chatAiAvatarCleared = true;
+    const prev = $("#chatAiAvatarPrev");
+    prev.removeAttribute("src");
+    prev.hidden = true;
+  });
   $("#chatAiSave").addEventListener("click", async () => {
     const cfg = chatAiConfig();
     cfg.provider = $("#chatAiProvider").value;
     cfg.enabled = $("#chatAiEnabled").checked;
     cfg.keys = { ...(cfg.keys || {}), [cfg.provider]: $("#chatAiKey").value.trim() };
+    cfg.models = { ...(cfg.models || {}) };
+    const mdl = $("#chatAiModel").value.trim();
+    if (mdl) cfg.models[cfg.provider] = mdl; else delete cfg.models[cfg.provider];
+    cfg.botName = $("#chatAiBotName").value.trim().slice(0, 30);
+    if (chatAiAvatarCleared) cfg.botAvatar = "";
+    else if (chatAiAvatarPending) cfg.botAvatar = chatAiAvatarPending;
     cfg.systemPrompt = $("#chatAiPrompt").value.trim(); // trống = dùng hướng dẫn mặc định
     try {
       await chatAiSaveConfig(cfg);
       notify(`Đã lưu cài đặt AI (${CHAT_AI_PROVIDERS[cfg.provider].label}).`);
     } catch (e) { notify("Lưu chưa được, kiểm tra mạng rồi thử lại."); return; }
+    chatAiAvatarPending = null;
+    chatAiAvatarCleared = false;
     chatAiRefreshStatus();
   });
   chatAiRefresh();
 }
-function chatAiLoadKey() {
+function chatAiLoadProvider() {
   const cfg = chatAiConfig();
-  $("#chatAiKey").value = String(((cfg.keys || {})[$("#chatAiProvider").value]) || "");
+  const prov = $("#chatAiProvider").value;
+  $("#chatAiKey").value = String((cfg.keys || {})[prov] || "");
+  $("#chatAiModel").value = String((cfg.models || {})[prov] || "") || CHAT_AI_PROVIDERS[prov].model;
+  $("#chatAiModel").placeholder = CHAT_AI_PROVIDERS[prov].model;
   chatAiRefreshStatus();
 }
 function chatAiRefresh() {
   const cfg = chatAiConfig();
   $("#chatAiProvider").value = cfg.provider;
   $("#chatAiEnabled").checked = cfg.enabled;
+  $("#chatAiBotName").value = cfg.botName || "";
+  const prev = $("#chatAiAvatarPrev");
+  if (cfg.botAvatar) { prev.src = cfg.botAvatar; prev.hidden = false; } else { prev.removeAttribute("src"); prev.hidden = true; }
+  chatAiAvatarPending = null;
+  chatAiAvatarCleared = false;
   $("#chatAiPrompt").value = cfg.systemPrompt || CHAT_AI_DEFAULT_PROMPT;
-  chatAiLoadKey();
+  chatAiLoadProvider();
 }
 function chatAiRefreshStatus() {
   const el = $("#chatAiStatus");
@@ -4241,7 +4365,7 @@ function chatAiRefreshStatus() {
     el.textContent = cfg.enabled ? `Chưa có key ${label} — dán key rồi bấm Lưu để bot trả lời.` : `Chưa bật bot AI — dán key ${label} rồi bấm Lưu.`;
     return;
   }
-  el.textContent = cfg.enabled ? `Đang dùng: ${label} • Hôm nay đã trả lời ${used}/${CHAT_AI_CAP} lần.` : `Đã lưu key ${label} nhưng bot đang tắt — tick Bật rồi bấm Lưu.`;
+  el.textContent = cfg.enabled ? `Đang dùng: ${label} (${chatAiModel(cfg)}) • Hôm nay đã trả lời ${used}/${CHAT_AI_CAP} lần.` : `Đã lưu key ${label} nhưng bot đang tắt — tick Bật rồi bấm Lưu.`;
 }
 function startChat() {
   if (chatBotTimer) return;
