@@ -1005,10 +1005,13 @@ select.mini-input { width: auto; }
 .chat-ai-row select { min-width: 118px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff; }
 .chat-ai-key-label { flex: 2 1 200px; }
 .chat-ai-model-label { flex: 1 1 90px; }
-/* Dòng nhãn + ô nhập cùng dòng trong hộp AI (v166-dev). */
-.chat-ai-line { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+/* Dòng nhãn + ô nhập cùng dòng trong hộp AI (v166-dev); 3 nhóm Tên/Tính cách/Ảnh chung 1 dòng (v167-dev), điện thoại tự xuống dòng. */
+.chat-ai-line { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.chat-ai-group { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.chat-ai-group-name { flex: 0 1 260px; }
 .chat-ai-lab { flex: 0 0 auto; font-size: 13px; font-weight: 600; white-space: nowrap; }
-.chat-ai-line input[type=text], .chat-ai-line select { flex: 1; min-width: 0; width: auto; margin-top: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff; }
+.chat-ai-group input[type=text] { flex: 1; min-width: 0; width: auto; margin-top: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff; }
+.chat-ai-group select { flex: 0 0 auto; margin-top: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff; }
 .chat-ai-avatar-box { position: relative; flex: 0 0 auto; }
 .chat-ai-avatar-x { position: absolute; top: -7px; right: -7px; width: 18px; height: 18px; border-radius: 50%; border: none; background: var(--red); color: #fff; font-size: 13px; line-height: 1; cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; }
 .chat-ai-avatar-prev { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); }

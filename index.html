@@ -286,11 +286,6 @@
       </div>
       <p class="muted">Tin nhắn lưu chung cho cả cửa hàng: ca sau vào vẫn đọc được bàn giao của ca trước. Trợ lý KOMATI tự đăng tóm tắt đơn giao hôm nay và cảnh báo hàng sắp hết hạn mỗi ngày.</p>
       <!-- Máy tính: chat 1/2 — Sổ ghi chép 1/2. Điện thoại: xếp dọc (v162-dev). -->
-      <div class="chat-layout">
-      <div class="chat-col">
-      <!-- Cài đặt AI cho Trợ lý KOMATI (v163-dev): chỉ Quản trị thấy — chọn
-           hãng AI, dán key của hãng đó (mỗi hãng 1 key riêng, đổi hãng
-           không mất key hãng cũ), bật/tắt bot trả lời khi được @. -->
       <div class="card chat-ai-card" id="chatAiBox" style="display:none">
         <div class="chat-ai-head">
           <h3>🤖 AI cho Trợ lý KOMATI</h3>
@@ -317,37 +312,44 @@
           </label>
           <button class="btn btn-primary" type="button" id="chatAiSave">Lưu</button>
         </div>
-        <!-- Tên bot, tính cách bot, ảnh đại diện (v166-dev): mỗi mục 1 dòng, nhãn + ô nhập cùng dòng. -->
+        <!-- Tên bot + Tính cách bot + Ảnh đại diện (v167-dev): cả 3 về 1 dòng — hộp AI đã đưa lên toàn chiều rộng tab (trước đây nằm trong cột chat hẹp 1/2 màn hình nên không đủ chỗ). -->
         <div class="chat-ai-line">
-          <span class="chat-ai-lab">Tên bot</span>
-          <input id="chatAiBotName" type="text" maxlength="30" placeholder="Trợ lý KOMATI" autocomplete="off" aria-label="Tên bot">
-        </div>
-        <div class="chat-ai-line">
-          <span class="chat-ai-lab">Tính cách bot</span>
-          <select id="chatAiPersonality" aria-label="Tính cách bot">
-            <option value="than-thien">Thân thiện</option>
-            <option value="chuyen-nghiep">Chuyên nghiệp</option>
-            <option value="hai-huoc">Hài hước</option>
-            <option value="ngan-gon">Ngắn gọn</option>
-            <option value="tan-tinh">Tận tình</option>
-            <option value="can-than">Cẩn thận</option>
-          </select>
-        </div>
-        <div class="chat-ai-line">
-          <span class="chat-ai-lab">Ảnh đại diện</span>
-          <span class="chat-ai-avatar-box">
-            <img id="chatAiAvatarPrev" class="chat-ai-avatar-prev" alt="" hidden>
-            <button type="button" class="chat-ai-avatar-x" id="chatAiAvatarX" title="Xóa ảnh" aria-label="Xóa ảnh" hidden>×</button>
+          <span class="chat-ai-group chat-ai-group-name">
+            <span class="chat-ai-lab">Tên bot</span>
+            <input id="chatAiBotName" type="text" maxlength="30" placeholder="Trợ lý KOMATI" autocomplete="off" aria-label="Tên bot">
           </span>
-          <label class="btn btn-outline" for="chatAiAvatarFile" style="cursor:pointer">Chọn ảnh</label>
-          <input id="chatAiAvatarFile" type="file" accept="image/*" hidden>
-          <button type="button" class="btn btn-outline" id="chatAiAvatarClear">Xóa</button>
+          <span class="chat-ai-group">
+            <span class="chat-ai-lab">Tính cách bot</span>
+            <select id="chatAiPersonality" aria-label="Tính cách bot">
+              <option value="than-thien">Thân thiện</option>
+              <option value="chuyen-nghiep">Chuyên nghiệp</option>
+              <option value="hai-huoc">Hài hước</option>
+              <option value="ngan-gon">Ngắn gọn</option>
+              <option value="tan-tinh">Tận tình</option>
+              <option value="can-than">Cẩn thận</option>
+            </select>
+          </span>
+          <span class="chat-ai-group">
+            <span class="chat-ai-lab">Ảnh đại diện</span>
+            <span class="chat-ai-avatar-box">
+              <img id="chatAiAvatarPrev" class="chat-ai-avatar-prev" alt="" hidden>
+              <button type="button" class="chat-ai-avatar-x" id="chatAiAvatarX" title="Xóa ảnh" aria-label="Xóa ảnh" hidden>×</button>
+            </span>
+            <label class="btn btn-outline" for="chatAiAvatarFile" style="cursor:pointer">Chọn ảnh</label>
+            <input id="chatAiAvatarFile" type="file" accept="image/*" hidden>
+            <button type="button" class="btn btn-outline" id="chatAiAvatarClear">Xóa</button>
+          </span>
         </div>
         <label class="chat-ai-prompt-label">Hướng dẫn cho bot (prompt) — bot làm theo hướng dẫn này khi trả lời
           <textarea id="chatAiPrompt" rows="4" maxlength="2000" placeholder="Ví dụ: Bạn là Trợ lý KOMATI, trả lời ngắn gọn bằng tiếng Việt, chỉ dùng số liệu cửa hàng cung cấp, không bịa số…"></textarea>
         </label>
         <p class="muted" id="chatAiStatus" style="margin:6px 0 0"></p>
       </div>
+      <div class="chat-layout">
+      <div class="chat-col">
+      <!-- Cài đặt AI cho Trợ lý KOMATI (v163-dev): chỉ Quản trị thấy — chọn
+           hãng AI, dán key của hãng đó (mỗi hãng 1 key riêng, đổi hãng
+           không mất key hãng cũ), bật/tắt bot trả lời khi được @. -->
       <div class="card chat-card">
         <div id="chatList" class="chat-list"></div>
         <form id="chatForm" class="chat-form" autocomplete="off">
