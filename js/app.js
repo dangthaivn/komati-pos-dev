@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v157-dev";
+const APP_VERSION = "v158-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3789,17 +3789,123 @@ function renderChat() {
     const cls = isBot ? "chat-msg bot" : (isOwn ? "chat-msg own" : "chat-msg");
     const name = isBot ? "🤖 " + CHAT_BOT_NAME : esc(m.senderName || "—");
     const role = isBot ? CHAT_BOT_ROLE : esc(m.senderRole || "");
-    return `<div class="${cls}"><div class="chat-meta"><b>${name}</b>${role ? ` · ${role}` : ""} <span>${chatTimeLabel(m.createdAt)}</span></div><div class="chat-text">${esc(m.text)}</div></div>`;
+    return `<div class="${cls}"><div class="chat-meta"><b>${name}</b>${role ? ` · ${role}` : ""} <span>${chatTimeLabel(m.createdAt)}</span></div><div class="chat-text">${chatRenderText(m, me && me.id)}</div></div>`;
   }).join("") : `<div class="empty-state">Chưa có tin nhắn nào — nhắn câu đầu tiên để bàn giao ca nhé.</div>`;
   chatListSig = chatListSignature(list);
   el.scrollTop = el.scrollHeight;
+}
+// --- @ nhắc tên đích danh (v158-dev) ---
+// Danh sách người trong nhóm = tất cả tài khoản trong tab Nhân viên
+// (nhân viên + quản trị — mỗi người chat bằng đúng tài khoản đăng nhập
+// KOMATI của mình, tên + vai trò hiện trên mỗi tin) + Trợ lý KOMATI.
+// Tag bot chỉ tô sáng, bot không trả lời vì bot hiện chỉ đăng tin tóm tắt
+// theo lịch (không hiểu câu chữ tự do).
+function chatMembers() {
+  const list = (DB.get().employees || [])
+    .filter((e) => e && e.name)
+    .map((e) => ({ id: e.id || e.username, name: String(e.name), role: e.role || "" }));
+  list.sort((a, b) => ((a.role === "Quản trị" ? 0 : 1) - (b.role === "Quản trị" ? 0 : 1)) || normSearch(a.name).localeCompare(normSearch(b.name)));
+  list.push({ id: CHAT_BOT_ID, name: CHAT_BOT_NAME, role: CHAT_BOT_ROLE, isBot: true });
+  return list;
+}
+function chatEscapeRegExp(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
+// Quét các @Tên trong tin nhắn lúc gửi: @ phải đứng đầu tin hoặc sau
+// khoảng trắng/xuống dòng, tên phải khớp đủ tên thành viên, theo sau là
+// khoảng trắng, cuối tin hoặc dấu câu. Một lần quét duy nhất, tên dài
+// khớp trước nên "@Lan Anh" không nhận nhầm thành "@Lan".
+function chatParseMentions(text, members) {
+  const t = String(text || "");
+  if (!t.includes("@")) return [];
+  const sorted = (members || []).slice().sort((a, b) => b.name.length - a.name.length);
+  if (!sorted.length) return [];
+  const pattern = new RegExp("(^|[\\s\\n])@(" + sorted.map((m) => chatEscapeRegExp(m.name)).join("|") + ")(?=[\\s\\n.,;:!?]|$)", "gi");
+  const found = [];
+  const used = []; // [start, end] của tên đã khớp — tránh khớp chồng nhau
+  let m;
+  while ((m = pattern.exec(t)) !== null) {
+    const nameStart = m.index + m[1].length + 1; // vị trí tên (ngay sau @)
+    const nameEnd = nameStart + m[2].length;
+    if (used.some(([s, e]) => nameStart < e && nameEnd > s)) continue;
+    const member = sorted.find((x) => x.name.toLowerCase() === m[2].toLowerCase());
+    if (!member || found.some((f) => f.id === member.id)) continue;
+    used.push([nameStart, nameEnd]);
+    found.push({ id: member.id, name: member.name });
+  }
+  return found;
+}
+// Vẽ tin nhắn: thoát HTML trước rồi bọc @Tên đã lưu thành chip. Tin cũ
+// không có mentions thì vẽ chữ thường như trước.
+function chatRenderText(m, meId) {
+  const text = esc(m.text || "");
+  const mentions = (m.mentions || []).slice().sort((a, b) => b.name.length - a.name.length);
+  if (!mentions.length) return text;
+  const byName = {};
+  mentions.forEach((x) => { byName[esc(x.name).toLowerCase()] = x; });
+  const pattern = new RegExp("@(" + mentions.map((x) => chatEscapeRegExp(esc(x.name))).join("|") + ")(?=[\\s\\n.,;:!?]|$)", "gi");
+  return text.replace(pattern, (whole, name) => {
+    const x = byName[name.toLowerCase()];
+    if (!x) return whole;
+    const cls = x.id === meId ? "chat-mention me" : "chat-mention";
+    return `<span class="${cls}">@${esc(name)}</span>`;
+  });
+}
+let chatMentionSel = 0;
+let chatMentionQuery = null; // null = danh sách gợi ý đang đóng
+function chatMentionCandidates(q) {
+  const members = chatMembers();
+  const query = (q || "").trim();
+  if (!query) return members;
+  return members.filter((m) => matchKeywords([m.name, m.role || ""], query));
+}
+function chatMentionShow() {
+  const box = $("#chatMentionList");
+  const inp = $("#chatInput");
+  if (!box || !inp) return;
+  const val = inp.value;
+  const caret = inp.selectionStart == null ? val.length : inp.selectionStart;
+  const before = val.slice(0, caret);
+  const at = before.match(/@([^\s@]*)$/);
+  if (!at) { chatMentionHide(); return; }
+  const q = at[1] || "";
+  const list = chatMentionCandidates(q);
+  if (!list.length) { chatMentionHide(); return; }
+  chatMentionQuery = { q, atPos: caret - 1 - q.length, list };
+  chatMentionSel = 0;
+  box.innerHTML = list.map((m, i) => `<button type="button" class="chat-mention-row${i === 0 ? " sel" : ""}" data-i="${i}"><b>${esc(m.name)}</b><span class="muted">${esc(m.role || "")}</span></button>`).join("");
+  box.hidden = false;
+}
+function chatMentionHide() {
+  const box = $("#chatMentionList");
+  if (box) box.hidden = true;
+  chatMentionQuery = null;
+}
+function chatMentionMove(d) {
+  const ctx = chatMentionQuery;
+  if (!ctx) return;
+  chatMentionSel = (chatMentionSel + d + ctx.list.length) % ctx.list.length;
+  document.querySelectorAll("#chatMentionList .chat-mention-row").forEach((r, i) => r.classList.toggle("sel", i === chatMentionSel));
+}
+function chatMentionPick(i) {
+  const ctx = chatMentionQuery;
+  if (!ctx) return;
+  const m = ctx.list[i];
+  if (!m) return;
+  const inp = $("#chatInput");
+  const val = inp.value;
+  const caret = inp.selectionStart == null ? val.length : inp.selectionStart;
+  const insert = "@" + m.name + " ";
+  inp.value = val.slice(0, ctx.atPos) + insert + val.slice(caret);
+  const pos = ctx.atPos + insert.length;
+  inp.setSelectionRange(pos, pos);
+  chatMentionHide();
+  inp.focus();
 }
 async function sendChatMessage(text) {
   const me = Auth.me();
   if (!me) { notify("Chưa đăng nhập."); return; }
   const t = (text || "").trim();
   if (!t) return;
-  const msg = { id: DB.uid("cm"), senderId: me.id, senderName: me.name, senderRole: me.role, text: t.slice(0, 1000), createdAt: new Date().toISOString(), kind: "user" };
+  const msg = { id: DB.uid("cm"), senderId: me.id, senderName: me.name, senderRole: me.role, text: t.slice(0, 1000), mentions: chatParseMentions(t, chatMembers()), createdAt: new Date().toISOString(), kind: "user" };
   try {
     await DB.put("chatMessages", msg);
   } catch (e) {
@@ -3818,11 +3924,27 @@ function chatPruneOld() {
 }
 $("#chatForm").addEventListener("submit", async (e) => {
   e.preventDefault();
+  chatMentionHide();
   const inp = $("#chatInput");
   const t = inp.value;
   inp.value = "";
   await sendChatMessage(t);
   inp.focus();
+});
+$("#chatInput").addEventListener("input", () => chatMentionShow());
+$("#chatInput").addEventListener("blur", () => setTimeout(chatMentionHide, 150));
+$("#chatInput").addEventListener("keydown", (e) => {
+  if (!chatMentionQuery) return;
+  if (e.key === "ArrowDown") { e.preventDefault(); chatMentionMove(1); return; }
+  if (e.key === "ArrowUp") { e.preventDefault(); chatMentionMove(-1); return; }
+  if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); chatMentionPick(chatMentionSel); return; }
+  if (e.key === "Escape") { e.preventDefault(); chatMentionHide(); return; }
+});
+$("#chatMentionList").addEventListener("mousedown", (e) => {
+  const row = e.target.closest("[data-i]");
+  if (!row) return;
+  e.preventDefault(); // giữ focus + caret ở ô nhập để chèn đúng vị trí
+  chatMentionPick(Number(row.dataset.i));
 });
 // Nghe tin nhắn mới theo thời gian thực (theo mẫu đơn online): máy khác gửi
 // thì máy này thấy ngay trong 1-2 giây, không cần tải lại.
