@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v163-dev";
+const APP_VERSION = "v164-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -4058,6 +4058,9 @@ async function chatBotCheck() {
 // ngoài — chỉ có API key mới cắm được (ChatGPT Pro / gói thuê bao không
 // có key nên không dùng được).
 const CHAT_AI_CAP = 20; // số câu bot trả lời tối đa mỗi ngày
+// Hướng dẫn mặc định cho bot (Sếp sửa được trong ô prompt ở đầu tab chat;
+// để trống rồi Lưu thì bot dùng lại hướng dẫn mặc định này).
+const CHAT_AI_DEFAULT_PROMPT = "Bạn là Trợ lý KOMATI, trợ lý của cửa hàng trái cây Farm Plus ở Huế. Trả lời ngắn gọn bằng tiếng Việt, chỉ dùng số liệu cửa hàng cung cấp dưới đây, không bịa số. Nếu không đủ dữ liệu thì nói rõ là chưa rõ và gợi ý hỏi lại. Không dài quá 5 câu.";
 const CHAT_AI_PROVIDERS = {
   gemini: { label: "Gemini", model: "gemini-2.0-flash" },
   openai: { label: "ChatGPT", model: "gpt-4o-mini" },
@@ -4073,6 +4076,7 @@ function chatAiConfig() {
     provider: CHAT_AI_PROVIDERS[s.provider] ? s.provider : "gemini",
     enabled: !!s.enabled,
     keys: s.keys || {},
+    systemPrompt: String(s.systemPrompt || ""),
     used: s.used || { date: "", count: 0 },
     capNotified: s.capNotified || "",
   };
@@ -4107,8 +4111,8 @@ function chatAiHttpError(status, detail) {
   e.status = status;
   return e;
 }
-async function chatAiAsk(provider, key, question, context) {
-  const sys = "Bạn là Trợ lý KOMATI, trợ lý của cửa hàng trái cây Farm Plus ở Huế. Trả lời ngắn gọn bằng tiếng Việt, chỉ dùng số liệu cửa hàng cung cấp dưới đây, không bịa số. Nếu không đủ dữ liệu thì nói rõ là chưa rõ và gợi ý hỏi lại. Không dài quá 5 câu.";
+async function chatAiAsk(provider, key, question, context, systemPrompt) {
+  const sys = (String(systemPrompt || "").trim()) || CHAT_AI_DEFAULT_PROMPT;
   const userText = "Số liệu cửa hàng hôm nay:\n" + context + "\n\nCâu hỏi của nhân viên: " + question;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 30000);
@@ -4172,7 +4176,7 @@ async function chatAiMaybeReply(list) {
   chatAiBusy = true;
   try {
     const question = String(target.text || "").replace(new RegExp("@" + chatEscapeRegExp(CHAT_BOT_NAME), "gi"), "").trim() || "Chào bạn.";
-    const answer = await chatAiAsk(cfg.provider, chatAiKey(cfg), question, chatAiContext());
+    const answer = await chatAiAsk(cfg.provider, chatAiKey(cfg), question, chatAiContext(), cfg.systemPrompt);
     const text = (answer || "").slice(0, 1000) || "Trợ lý chưa nghĩ ra câu trả lời, Sếp hỏi lại giúp nhé.";
     used = { date: today, count: used.count + 1 };
     await chatAiSaveConfig({ ...cfg, used });
@@ -4206,6 +4210,7 @@ function chatAiInit() {
     cfg.provider = $("#chatAiProvider").value;
     cfg.enabled = $("#chatAiEnabled").checked;
     cfg.keys = { ...(cfg.keys || {}), [cfg.provider]: $("#chatAiKey").value.trim() };
+    cfg.systemPrompt = $("#chatAiPrompt").value.trim(); // trống = dùng hướng dẫn mặc định
     try {
       await chatAiSaveConfig(cfg);
       notify(`Đã lưu cài đặt AI (${CHAT_AI_PROVIDERS[cfg.provider].label}).`);
@@ -4223,6 +4228,7 @@ function chatAiRefresh() {
   const cfg = chatAiConfig();
   $("#chatAiProvider").value = cfg.provider;
   $("#chatAiEnabled").checked = cfg.enabled;
+  $("#chatAiPrompt").value = cfg.systemPrompt || CHAT_AI_DEFAULT_PROMPT;
   chatAiLoadKey();
 }
 function chatAiRefreshStatus() {
