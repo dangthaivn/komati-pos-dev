@@ -296,17 +296,17 @@
           <input id="chatPeriodDate" type="date" hidden>
         </div>
       </div>
-      <p class="muted">Tin nhắn lưu chung cho cả cửa hàng: ca sau vào vẫn đọc được bàn giao của ca trước. Trợ lý KOMATI tự đăng tóm tắt đơn giao hôm nay và cảnh báo hàng sắp hết hạn mỗi ngày.</p>
+      <p class="muted chat-intro">Tin nhắn lưu chung cho cả cửa hàng: ca sau vào vẫn đọc được bàn giao của ca trước. Trợ lý KOMATI tự đăng tóm tắt đơn giao hôm nay và cảnh báo hàng sắp hết hạn mỗi ngày.</p>
       <!-- Máy tính: chat 1/2 — Sổ ghi chép 1/2. Điện thoại: xếp dọc (v162-dev). -->
       <div class="chat-layout">
       <div class="chat-col">
       <!-- Cài đặt AI cho Trợ lý KOMATI (v163-dev): chỉ Quản trị thấy — chọn
            hãng AI, dán key của hãng đó (mỗi hãng 1 key riêng, đổi hãng
-           không mất key hãng cũ), bật/tắt bot trả lời khi được @. -->
+           không mất key hãng cũ). Bot trả lời khi được @ là mặc định
+           (v174-dev: bỏ ô bật/tắt). -->
       <div class="card chat-ai-card" id="chatAiBox" style="display:none">
         <div class="chat-ai-head">
           <h3>🤖 AI cho Trợ lý KOMATI</h3>
-          <label class="check"><input type="checkbox" id="chatAiEnabled"> Bật trả lời khi được @</label>
         </div>
         <div class="chat-ai-row">
           <label>AI
@@ -327,7 +327,6 @@
           <label class="chat-ai-key-label">API key
             <span class="chat-ai-key-wrap"><input id="chatAiKey" type="password" placeholder="Dán API key…" autocomplete="off" aria-label="API key"><button type="button" class="btn btn-outline" id="chatAiShowKey">Hiện</button></span>
           </label>
-          <button class="btn btn-primary" type="button" id="chatAiSave">Lưu</button>
         </div>
         <!-- Tên bot + Tính cách bot + Ảnh đại diện (v168-dev): cả 3 về 1 dòng trong cột trái 60%. -->
         <div class="chat-ai-line">
@@ -351,9 +350,10 @@
             <span class="chat-ai-avatars" id="chatAiAvatars" role="group" aria-label="Chọn ảnh đại diện cho bot"></span>
           </span>
         </div>
-        <label class="chat-ai-prompt-label">Hướng dẫn cho bot (prompt) — bot làm theo hướng dẫn này khi trả lời
+        <label class="chat-ai-prompt-label">Hướng dẫn cho bot (prompt)<span class="chat-ai-prompt-hint"> — bot làm theo hướng dẫn này khi trả lời</span>
           <textarea id="chatAiPrompt" rows="4" maxlength="2000" placeholder="Ví dụ: Bạn là Trợ lý KOMATI, trả lời ngắn gọn bằng tiếng Việt, chỉ dùng số liệu cửa hàng cung cấp, không bịa số…"></textarea>
         </label>
+        <button class="btn btn-primary chat-ai-save" type="button" id="chatAiSave">Lưu</button>
         <p class="muted" id="chatAiStatus" style="margin:6px 0 0"></p>
       </div>
       <div class="card chat-card">

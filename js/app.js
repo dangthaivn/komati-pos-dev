@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v173-dev";
+const APP_VERSION = "v174-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -4092,7 +4092,8 @@ async function chatBotCheck() {
 
 // --- AI cho Trợ lý KOMATI: trả lời khi được @ (v163-dev) ---
 // Sếp chọn hãng AI + dán API key của hãng đó (mỗi hãng 1 key riêng, đổi
-// hãng không mất key hãng cũ), bật/tắt được. Key lưu trong settings/store
+// hãng không mất key hãng cũ). Bot trả lời khi được @ là mặc định —
+// không còn ô bật/tắt (v174-dev). Key lưu trong settings/store
 // của app — nhân viên đăng nhập vẫn có thể thấy key nếu biết chỗ tìm;
 // muốn giấu hẳn thì phải đi qua hàm đẩy riêng (làm sau, cần deploy).
 // Bot chỉ trả lời khi được @, tối đa 20 câu/ngày, lấy số liệu thật trong
@@ -4140,7 +4141,7 @@ function chatAiConfig() {
   const s = (DB.get().settings || {}).aiBot || {};
   return {
     provider: CHAT_AI_PROVIDERS[s.provider] ? s.provider : "gemini",
-    enabled: !!s.enabled,
+    enabled: true, // trả lời khi được @ là mặc định (v174-dev); giữ trường để dữ liệu cũ vẫn đọc được
     keys: s.keys || {},
     models: s.models || {},
     botName: String(s.botName || ""),
@@ -4265,7 +4266,7 @@ async function chatPostAiReply(target, text) {
 async function chatAiMaybeReply(list) {
   if (!DB.isFirebase() || chatAiBusy) return;
   const cfg = chatAiConfig();
-  if (!cfg.enabled || !chatAiKey(cfg)) return;
+  if (!chatAiKey(cfg)) return; // trả lời khi được @ là mặc định — chỉ cần có key (v174-dev)
   const sorted = (list || []).slice().sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
   const target = sorted.find((m) =>
     m.kind === "user" && String(m.createdAt || "") > chatAiSince &&
@@ -4343,7 +4344,7 @@ function chatAiInit() {
   $("#chatAiSave").addEventListener("click", async () => {
     const cfg = chatAiConfig();
     cfg.provider = $("#chatAiProvider").value;
-    cfg.enabled = $("#chatAiEnabled").checked;
+    cfg.enabled = true; // trả lời khi được @ là mặc định (v174-dev)
     cfg.keys = { ...(cfg.keys || {}), [cfg.provider]: $("#chatAiKey").value.trim() };
     cfg.models = { ...(cfg.models || {}) };
     const mdl = $("#chatAiModel").value.trim();
@@ -4372,7 +4373,6 @@ function chatAiLoadProvider() {
 function chatAiRefresh() {
   const cfg = chatAiConfig();
   $("#chatAiProvider").value = cfg.provider;
-  $("#chatAiEnabled").checked = cfg.enabled;
   $("#chatAiBotName").value = cfg.botName || "";
   $("#chatAiPersonality").value = CHAT_AI_PERSONALITIES[cfg.personality] ? cfg.personality : "than-thien";
   chatAiAvatarPending = undefined;
@@ -4387,10 +4387,10 @@ function chatAiRefreshStatus() {
   const label = CHAT_AI_PROVIDERS[cfg.provider].label;
   const used = (cfg.used && cfg.used.date === DB.todayStr()) ? cfg.used.count : 0;
   if (!chatAiKey(cfg)) {
-    el.textContent = cfg.enabled ? `Chưa có key ${label} — dán key rồi bấm Lưu để bot trả lời.` : `Chưa bật bot AI — dán key ${label} rồi bấm Lưu.`;
+    el.textContent = `Chưa có key ${label} — dán key rồi bấm Lưu để bot trả lời.`;
     return;
   }
-  el.textContent = cfg.enabled ? `Đang dùng: ${label} (${chatAiModel(cfg)}) • Hôm nay đã trả lời ${used}/${CHAT_AI_CAP} lần.` : `Đã lưu key ${label} nhưng bot đang tắt — tick Bật rồi bấm Lưu.`;
+  el.textContent = `Đang dùng: ${label} (${chatAiModel(cfg)}) • Hôm nay đã trả lời ${used}/${CHAT_AI_CAP} lần.`;
 }
 function startChat() {
   if (chatBotTimer) return;
