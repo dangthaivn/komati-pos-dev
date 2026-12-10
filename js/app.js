@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v170-dev";
+const APP_VERSION = "v171-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3798,18 +3798,19 @@ function chatBotName() {
   const n = String(((DB.get().settings || {}).aiBot || {}).botName || "").trim();
   return n || CHAT_BOT_NAME;
 }
-// 8 ảnh đại diện mặc định cho bot (v170-dev): Sếp chọn 1 trong 8, không cần
-// tải ảnh lên. Lưu trong settings.aiBot.botAvatar dưới dạng id (vd "orange");
-// giá trị data: cũ (ảnh từng tải lên, v165–v169) vẫn hiển thị như trước.
+// 8 ảnh đại diện mặc định cho bot (v171-dev): vẽ tay dạng SVG theo kiểu icon
+// hoạt hình Sếp gửi — chân dung người trong vòng tròn nền màu. Sếp chọn 1 trong 8,
+// không cần tải ảnh lên. Lưu trong settings.aiBot.botAvatar dưới dạng id
+// (vd "sunhat"); giá trị data: cũ (ảnh từng tải lên, v165–v169) vẫn hiển thị như trước.
 const CHAT_BOT_AVATARS = [
-  { id: "robot", emoji: "🤖", bg: "#3b82f6", label: "Robot" },
-  { id: "orange", emoji: "🍊", bg: "#f97316", label: "Cam" },
-  { id: "apple", emoji: "🍎", bg: "#ef4444", label: "Táo" },
-  { id: "cat", emoji: "🐱", bg: "#ec4899", label: "Mèo" },
-  { id: "fox", emoji: "🦊", bg: "#b45309", label: "Cáo" },
-  { id: "star", emoji: "⭐", bg: "#eab308", label: "Sao" },
-  { id: "leaf", emoji: "🌿", bg: "#22c55e", label: "Lá" },
-  { id: "sun", emoji: "☀️", bg: "#f59e0b", label: "Nắng" },
+  { id: "hat-glasses", label: "Nam mũ phớt", svg: `<svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="48" fill="#8fb8c7"/><path d="M26 96 Q26 80 48 80 Q70 80 70 96 Z" fill="#dce8ec"/><circle cx="28" cy="55" r="4" fill="#f2c9a0"/><circle cx="68" cy="55" r="4" fill="#f2c9a0"/><circle cx="48" cy="55" r="20" fill="#f2c9a0"/><circle cx="40" cy="54" r="2.6" fill="#26221f"/><circle cx="56" cy="54" r="2.6" fill="#26221f"/><circle cx="41" cy="53" r="0.9" fill="#fff"/><circle cx="57" cy="53" r="0.9" fill="#fff"/><path d="M30 50 Q28 34 48 34 Q68 34 66 50 L62 50 Q64 38 48 38 Q32 38 34 50 Z" fill="#3a2a1c"/><path d="M41 64 Q48 70 55 64" fill="none" stroke="#8a4b38" stroke-width="2.4" stroke-linecap="round"/><circle cx="34" cy="61" r="3" fill="#f08a7a" opacity=".45"/><circle cx="62" cy="61" r="3" fill="#f08a7a" opacity=".45"/><path d="M31 36 Q31 14 48 14 Q65 14 65 36 Z" fill="#2f3e46"/><ellipse cx="48" cy="36" rx="27" ry="6" fill="#2f3e46"/><circle cx="40" cy="54" r="6.5" fill="none" stroke="#26221f" stroke-width="2"/><circle cx="56" cy="54" r="6.5" fill="none" stroke="#26221f" stroke-width="2"/><path d="M46.5 54 H49.5" stroke="#26221f" stroke-width="2"/><path d="M33.5 54 L29 52 M62.5 54 L67 52" stroke="#26221f" stroke-width="2"/></svg>` },
+  { id: "bun-glasses", label: "Nữ búi tóc", svg: `<svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="48" fill="#f7c948"/><path d="M26 96 Q26 80 48 80 Q70 80 70 96 Z" fill="#e0524d"/><circle cx="48" cy="48" r="23" fill="#3d2b1f"/><circle cx="48" cy="23" r="8" fill="#3d2b1f"/><circle cx="28" cy="55" r="4" fill="#f7d7b0"/><circle cx="68" cy="55" r="4" fill="#f7d7b0"/><circle cx="48" cy="55" r="20" fill="#f7d7b0"/><circle cx="40" cy="54" r="2.6" fill="#26221f"/><circle cx="56" cy="54" r="2.6" fill="#26221f"/><circle cx="41" cy="53" r="0.9" fill="#fff"/><circle cx="57" cy="53" r="0.9" fill="#fff"/><path d="M41 64 Q48 70 55 64" fill="none" stroke="#8a4b38" stroke-width="2.4" stroke-linecap="round"/><circle cx="34" cy="61" r="3" fill="#f08a7a" opacity=".45"/><circle cx="62" cy="61" r="3" fill="#f08a7a" opacity=".45"/><circle cx="40" cy="54" r="6.5" fill="none" stroke="#26221f" stroke-width="2"/><circle cx="56" cy="54" r="6.5" fill="none" stroke="#26221f" stroke-width="2"/><path d="M46.5 54 H49.5" stroke="#26221f" stroke-width="2"/><path d="M33.5 54 L29 52 M62.5 54 L67 52" stroke="#26221f" stroke-width="2"/></svg>` },
+  { id: "cap-glasses", label: "Nam mũ đỏ", svg: `<svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="48" fill="#8fb8c7"/><path d="M26 96 Q26 80 48 80 Q70 80 70 96 Z" fill="#2f3e46"/><circle cx="28" cy="55" r="4" fill="#e8b88a"/><circle cx="68" cy="55" r="4" fill="#e8b88a"/><circle cx="48" cy="55" r="20" fill="#e8b88a"/><circle cx="40" cy="54" r="2.6" fill="#26221f"/><circle cx="56" cy="54" r="2.6" fill="#26221f"/><circle cx="41" cy="53" r="0.9" fill="#fff"/><circle cx="57" cy="53" r="0.9" fill="#fff"/><path d="M41 64 Q48 70 55 64" fill="none" stroke="#8a4b38" stroke-width="2.4" stroke-linecap="round"/><circle cx="34" cy="61" r="3" fill="#f08a7a" opacity=".45"/><circle cx="62" cy="61" r="3" fill="#f08a7a" opacity=".45"/><path d="M28 40 Q28 20 48 20 Q68 20 68 40 Z" fill="#d43d2a"/><path d="M40 22 L41.5 40 M48 20 L48 40 M56 22 L54.5 40" stroke="#fff" stroke-width="2.4" fill="none"/><ellipse cx="48" cy="40" rx="27" ry="5" fill="#b83222"/><circle cx="40" cy="54" r="6.5" fill="none" stroke="#26221f" stroke-width="2"/><circle cx="56" cy="54" r="6.5" fill="none" stroke="#26221f" stroke-width="2"/><path d="M46.5 54 H49.5" stroke="#26221f" stroke-width="2"/><path d="M33.5 54 L29 52 M62.5 54 L67 52" stroke="#26221f" stroke-width="2"/></svg>` },
+  { id: "beard-beanie", label: "Nam râu", svg: `<svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="48" fill="#f7c948"/><path d="M26 96 Q26 80 48 80 Q70 80 70 96 Z" fill="#4a6b5d"/><circle cx="28" cy="55" r="4" fill="#c98d5f"/><circle cx="68" cy="55" r="4" fill="#c98d5f"/><circle cx="48" cy="55" r="20" fill="#c98d5f"/><circle cx="40" cy="54" r="2.6" fill="#26221f"/><circle cx="56" cy="54" r="2.6" fill="#26221f"/><circle cx="41" cy="53" r="0.9" fill="#fff"/><circle cx="57" cy="53" r="0.9" fill="#fff"/><path d="M32 62 Q34 78 48 78 Q62 78 64 62 Q61 70 48 70 Q35 70 32 62 Z" fill="#5a3a28"/><path d="M40 60 Q48 57 56 60" stroke="#5a3a28" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M41 64 Q48 70 55 64" fill="none" stroke="#e8d5c0" stroke-width="2.4" stroke-linecap="round"/><circle cx="34" cy="61" r="3" fill="#f08a7a" opacity=".45"/><circle cx="62" cy="61" r="3" fill="#f08a7a" opacity=".45"/><path d="M28 40 Q28 20 48 20 Q68 20 68 40 L68 44 L28 44 Z" fill="#2e7d6b"/><rect x="28" y="38" width="40" height="8" rx="4" fill="#256b5c"/></svg>` },
+  { id: "sunhat", label: "Nữ mũ trắng", svg: `<svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="48" fill="#a8d5a2"/><path d="M26 96 Q26 80 48 80 Q70 80 70 96 Z" fill="#e0524d"/><circle cx="48" cy="50" r="24" fill="#2b2b2b"/><rect x="24" y="54" width="9" height="28" rx="4.5" fill="#2b2b2b"/><rect x="63" y="54" width="9" height="28" rx="4.5" fill="#2b2b2b"/><circle cx="28" cy="55" r="4" fill="#f7d7b0"/><circle cx="68" cy="55" r="4" fill="#f7d7b0"/><circle cx="48" cy="55" r="20" fill="#f7d7b0"/><circle cx="40" cy="54" r="2.6" fill="#26221f"/><circle cx="56" cy="54" r="2.6" fill="#26221f"/><circle cx="41" cy="53" r="0.9" fill="#fff"/><circle cx="57" cy="53" r="0.9" fill="#fff"/><path d="M41 64 Q48 70 55 64" fill="none" stroke="#8a4b38" stroke-width="2.4" stroke-linecap="round"/><circle cx="34" cy="61" r="3" fill="#f08a7a" opacity=".45"/><circle cx="62" cy="61" r="3" fill="#f08a7a" opacity=".45"/><circle cx="28" cy="62" r="1.8" fill="#f7c948"/><circle cx="68" cy="62" r="1.8" fill="#f7c948"/><path d="M32 34 Q32 16 48 16 Q64 16 64 34 Z" fill="#fafaf5"/><path d="M32 30 Q48 25 64 30 L64 34 L32 34 Z" fill="#d43d2a"/><ellipse cx="48" cy="34" rx="28" ry="7" fill="#fafaf5"/></svg>` },
+  { id: "strawhat", label: "Nữ mũ rơm", svg: `<svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="48" fill="#f08080"/><path d="M26 96 Q26 80 48 80 Q70 80 70 96 Z" fill="#5b7d8a"/><circle cx="48" cy="50" r="24" fill="#6b4423"/><rect x="24" y="54" width="9" height="28" rx="4.5" fill="#6b4423"/><rect x="63" y="54" width="9" height="28" rx="4.5" fill="#6b4423"/><circle cx="28" cy="55" r="4" fill="#f2c9a0"/><circle cx="68" cy="55" r="4" fill="#f2c9a0"/><circle cx="48" cy="55" r="20" fill="#f2c9a0"/><circle cx="40" cy="54" r="2.6" fill="#26221f"/><circle cx="56" cy="54" r="2.6" fill="#26221f"/><circle cx="41" cy="53" r="0.9" fill="#fff"/><circle cx="57" cy="53" r="0.9" fill="#fff"/><path d="M41 64 Q48 70 55 64" fill="none" stroke="#8a4b38" stroke-width="2.4" stroke-linecap="round"/><circle cx="34" cy="61" r="3" fill="#f08a7a" opacity=".45"/><circle cx="62" cy="61" r="3" fill="#f08a7a" opacity=".45"/><path d="M32 36 Q32 18 48 18 Q64 18 64 36 Z" fill="#e8c07a"/><path d="M32 32 Q48 27 64 32 L64 36 L32 36 Z" fill="#8a5a2b"/><ellipse cx="48" cy="36" rx="28" ry="7" fill="#e8c07a"/></svg>` },
+  { id: "whitehair-glasses", label: "Ông tóc bạc", svg: `<svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="48" fill="#f4a7a7"/><path d="M26 96 Q26 80 48 80 Q70 80 70 96 Z" fill="#fafaf5"/><path d="M28 52 Q26 28 48 28 Q70 28 68 52 Q64 38 48 38 Q32 38 28 52 Z" fill="#f0f0f0"/><circle cx="28" cy="55" r="4" fill="#f2c9a0"/><circle cx="68" cy="55" r="4" fill="#f2c9a0"/><circle cx="48" cy="55" r="20" fill="#f2c9a0"/><circle cx="40" cy="54" r="2.6" fill="#26221f"/><circle cx="56" cy="54" r="2.6" fill="#26221f"/><circle cx="41" cy="53" r="0.9" fill="#fff"/><circle cx="57" cy="53" r="0.9" fill="#fff"/><path d="M43 64 Q48 68 53 64" fill="none" stroke="#8a4b38" stroke-width="2.4" stroke-linecap="round"/><circle cx="34" cy="61" r="3" fill="#f08a7a" opacity=".45"/><circle cx="62" cy="61" r="3" fill="#f08a7a" opacity=".45"/><circle cx="40" cy="54" r="6.5" fill="none" stroke="#26221f" stroke-width="2"/><circle cx="56" cy="54" r="6.5" fill="none" stroke="#26221f" stroke-width="2"/><path d="M46.5 54 H49.5" stroke="#26221f" stroke-width="2"/><path d="M33.5 54 L29 52 M62.5 54 L67 52" stroke="#26221f" stroke-width="2"/></svg>` },
+  { id: "curly", label: "Nữ tóc xoăn", svg: `<svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="48" fill="#f7c948"/><path d="M26 96 Q26 80 48 80 Q70 80 70 96 Z" fill="#e0524d"/><circle cx="48" cy="28" r="11" fill="#4a2c17"/><circle cx="34" cy="34" r="9" fill="#4a2c17"/><circle cx="62" cy="34" r="9" fill="#4a2c17"/><circle cx="28" cy="48" r="9" fill="#4a2c17"/><circle cx="68" cy="48" r="9" fill="#4a2c17"/><circle cx="33" cy="60" r="8" fill="#4a2c17"/><circle cx="63" cy="60" r="8" fill="#4a2c17"/><circle cx="28" cy="55" r="4" fill="#8d5a3b"/><circle cx="68" cy="55" r="4" fill="#8d5a3b"/><circle cx="48" cy="55" r="20" fill="#8d5a3b"/><circle cx="40" cy="54" r="2.6" fill="#26221f"/><circle cx="56" cy="54" r="2.6" fill="#26221f"/><circle cx="41" cy="53" r="0.9" fill="#fff"/><circle cx="57" cy="53" r="0.9" fill="#fff"/><path d="M41 64 Q48 70 55 64" fill="none" stroke="#8a4b38" stroke-width="2.4" stroke-linecap="round"/><circle cx="34" cy="61" r="3" fill="#f08a7a" opacity=".45"/><circle cx="62" cy="61" r="3" fill="#f08a7a" opacity=".45"/><path d="M36 86 Q48 92 60 86" stroke="#f7c948" stroke-width="2.5" fill="none"/></svg>` },
 ];
 function chatBotAvatarPreset(id) { return CHAT_BOT_AVATARS.find((p) => p.id === id) || CHAT_BOT_AVATARS[0]; }
 function chatBotAvatar() { return String(((DB.get().settings || {}).aiBot || {}).botAvatar || ""); }
@@ -3817,8 +3818,8 @@ function chatBotLabel() {
   const av = chatBotAvatar();
   const name = esc(chatBotName());
   if (av && av.startsWith("data:")) return `<img class="chat-avatar" src="${av}" alt="">${name}`;
-  if (av) { const p = chatBotAvatarPreset(av); return `<span class="chat-avatar" style="background:${p.bg}">${p.emoji}</span>${name}`; }
-  return `🤖 ${name}`;
+  if (av) { const p = chatBotAvatarPreset(av); return `<span class="chat-avatar">${p.svg}</span>${name}`; }
+  return `<span class="chat-avatar">${CHAT_BOT_AVATARS[0].svg}</span>${name}`;
 }
 let chatUnsub = null;
 let chatListSig = ""; // id:createdAt của danh sách đang hiển thị
@@ -4292,7 +4293,7 @@ let chatAiAvatarPending; // id avatar mới chọn, chưa bấm Lưu (undefined 
 function chatAiRenderAvatars(selectedId) {
   const wrap = $("#chatAiAvatars");
   if (!wrap) return;
-  wrap.innerHTML = CHAT_BOT_AVATARS.map((p) => `<button type="button" class="chat-ai-avatar-opt${p.id === selectedId ? " selected" : ""}" data-avatar="${p.id}" style="background:${p.bg}" title="${p.label}" aria-label="Avatar ${p.label}">${p.emoji}</button>`).join("");
+  wrap.innerHTML = CHAT_BOT_AVATARS.map((p) => `<button type="button" class="chat-ai-avatar-opt${p.id === selectedId ? " selected" : ""}" data-avatar="${p.id}" title="${p.label}" aria-label="Avatar ${p.label}">${p.svg}</button>`).join("");
   wrap.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
     chatAiAvatarPending = b.dataset.avatar;
     chatAiRenderAvatars(chatAiAvatarPending);
@@ -4302,7 +4303,7 @@ function chatAiAvatarSelectedId(cfg) {
   if (chatAiAvatarPending !== undefined) return chatAiAvatarPending;
   const saved = String(cfg.botAvatar || "");
   if (saved && !saved.startsWith("data:") && CHAT_BOT_AVATARS.some((p) => p.id === saved)) return saved;
-  return "robot";
+  return CHAT_BOT_AVATARS[0].id;
 }
 function chatAiInit() {
   if (chatAiWired) return;

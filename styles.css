@@ -1019,11 +1019,13 @@ select.mini-input { width: auto; }
 .chat-ai-group select { flex: 0 0 auto; width: 148px; margin-top: 0; padding: 10px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
 /* 8 ảnh đại diện mặc định của bot (v170-dev): lưới 4×2, nút đang chọn có viền xanh. */
 .chat-ai-avatars { display: grid; grid-template-columns: repeat(4, 30px); gap: 6px; }
-.chat-ai-avatar-opt { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; font-size: 16px; line-height: 1; cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; }
+.chat-ai-avatar-opt { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.chat-ai-avatar-opt svg { width: 100%; height: 100%; display: block; }
 .chat-ai-avatar-opt.selected { border-color: var(--blue); box-shadow: 0 0 0 2px #bfdbfe; }
 /* Ảnh đại diện của bot trong tin nhắn chat. */
 .chat-avatar { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; vertical-align: -4px; margin-right: 2px; }
-span.chat-avatar { display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+span.chat-avatar { display: inline-flex; align-items: center; justify-content: center; }
+span.chat-avatar svg { width: 100%; height: 100%; display: block; }
 .chat-ai-key-wrap { display: flex; gap: 6px; }
 .chat-ai-key-wrap input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; background: #fff; }
 .chat-ai-prompt-label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; margin: 10px 0 0; }
