@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v172-dev";
+const APP_VERSION = "v173-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -3832,6 +3832,13 @@ function chatMessagesAll() {
   return list.slice(-CHAT_LIMIT);
 }
 function chatListSignature(list) { return list.map((m) => m.id + ":" + (m.createdAt || "")).join("|"); }
+// Khoảng thời gian chung cho cả khung chat lẫn Sổ ghi chép (v173-dev):
+// ô thả xuống ở góc trên tab Chat, giống các tab khác.
+function chatPeriod() {
+  const kind = $("#chatPeriodSelect").value;
+  const custom = $("#chatPeriodDate").value;
+  return periodRange(kind, custom);
+}
 function chatTimeLabel(iso) {
   if (!iso) return "";
   const d = new Date(iso);
@@ -3842,7 +3849,12 @@ function chatTimeLabel(iso) {
 function renderChat() {
   const el = $("#chatList");
   if (!el) return;
-  const list = chatMessagesAll();
+  const { from, to } = chatPeriod();
+  const all = chatMessagesAll();
+  const list = all.filter((m) => {
+    const d = m.createdAt ? DB.todayStr(new Date(m.createdAt)) : "";
+    return d && inRange(d, from, to);
+  });
   const me = Auth.me();
   el.innerHTML = list.length ? list.map((m) => {
     const isBot = m.kind === "bot";
@@ -3851,7 +3863,7 @@ function renderChat() {
     const name = isBot ? chatBotLabel() : esc(m.senderName || "—");
     const role = isBot ? CHAT_BOT_ROLE : esc(m.senderRole || "");
     return `<div class="${cls}"><div class="chat-meta"><b>${name}</b>${role ? ` · ${role}` : ""} <span>${chatTimeLabel(m.createdAt)}</span></div><div class="chat-text">${chatRenderText(m, me && me.id)}</div></div>`;
-  }).join("") : `<div class="empty-state">Chưa có tin nhắn nào — nhắn câu đầu tiên để bàn giao ca nhé.</div>`;
+  }).join("") : (all.length ? `<div class="empty-state">Chưa có tin nhắn nào trong khoảng này.</div>` : `<div class="empty-state">Chưa có tin nhắn nào — nhắn câu đầu tiên để bàn giao ca nhé.</div>`);
   chatListSig = chatListSignature(list);
   el.scrollTop = el.scrollHeight;
   renderNotes(); // Sổ ghi chép nằm cùng tab chat (v162-dev)
@@ -4402,9 +4414,7 @@ function notesAll() {
 function renderNotes() {
   const el = $("#noteList");
   if (!el) return;
-  const kind = $("#notePeriodSelect").value;
-  const custom = $("#notePeriodDate").value;
-  const { from, to } = periodRange(kind, custom);
+  const { from, to } = chatPeriod(); // dùng chung ô chọn thời gian ở góc trên tab Chat
   const me = Auth.me();
   const list = notesAll().filter((n) => {
     const d = n.createdAt ? DB.todayStr(new Date(n.createdAt)) : "";
@@ -4436,11 +4446,11 @@ $("#noteForm").addEventListener("submit", async (e) => {
   await addNote(t);
   inp.focus();
 });
-$("#notePeriodSelect").addEventListener("change", (e) => {
-  $("#notePeriodDate").hidden = e.target.value !== "custom";
-  renderNotes();
+$("#chatPeriodSelect").addEventListener("change", (e) => {
+  $("#chatPeriodDate").hidden = e.target.value !== "custom";
+  renderChat(); // renderChat gọi renderNotes() ở cuối — lọc cả chat lẫn sổ
 });
-$("#notePeriodDate").addEventListener("change", () => renderNotes());
+$("#chatPeriodDate").addEventListener("change", () => renderChat());
 $("#noteList").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-act='del']");
   if (!btn) return;
@@ -4824,14 +4834,14 @@ function openEmployeeForm(emp) {
       ${emp ? `<div class="form-row">
         <label>Vai trò
           <select name="role" id="empRole">
-            ${Object.keys(Auth.ROLE_PRESETS).map((r) => `<option ${emp?.role === r ? "selected" : ""}>${r}</option>`).join("")}
+            ${`<option value="" ${!emp?.role ? "selected" : ""}>— Chọn vai trò —</option>` + Object.keys(Auth.ROLE_PRESETS).map((r) => `<option ${emp?.role === r ? "selected" : ""}>${r}</option>`).join("")}
           </select>
         </label>
         ${pwField(false)}
       </div>` : `${pwField(true)}
       <label>Vai trò
         <select name="role" id="empRole">
-          ${Object.keys(Auth.ROLE_PRESETS).map((r) => `<option ${emp?.role === r ? "selected" : ""}>${r}</option>`).join("")}
+          ${`<option value="" ${!emp?.role ? "selected" : ""}>— Chọn vai trò —</option>` + Object.keys(Auth.ROLE_PRESETS).map((r) => `<option ${emp?.role === r ? "selected" : ""}>${r}</option>`).join("")}
         </select>
       </label>`}
       <p style="font-weight:600;margin:14px 0 4px">Quyền cho nhân viên</p>
@@ -4858,6 +4868,8 @@ function openEmployeeForm(emp) {
   $("#employeeForm", card).onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
+    // Vai trò để trống thì không tạo/sửa được — admin phải chọn vai trò trước.
+    if (!fd.get("role")) { notify("Chưa chọn vai trò."); return; }
     // Quyền "Quản lý Nhân viên" là của riêng admin — không lưu cho nhân viên.
     let permissions = $$('input[name="perm"]:checked', card).map((cb) => cb.value);
     if (fd.get("role") !== "Quản trị") permissions = permissions.filter((k) => k !== "employees");

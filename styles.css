@@ -153,6 +153,8 @@ main { max-width: 1720px; margin: 0 auto; padding: 16px; padding-bottom: 90px; }
    (margin-left auto đẩy cả nhóm nút + ô ngày về phía phải). */
 #view-cashbook .head-actions { margin-left: auto; }
 .period-picker { display: flex; gap: 8px; align-items: center; }
+/* Ô chọn thời gian chung của tab Chat nằm góc trên bên phải (v173-dev). */
+#view-chat .period-picker { margin-left: auto; }
 .period-picker select, .period-picker input[type=date], .period-picker input[type=month] { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }
 .toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
 .toolbar input[type=search], .toolbar select { padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; }

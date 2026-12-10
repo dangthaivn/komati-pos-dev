@@ -283,6 +283,18 @@
       <div class="page-head">
         <h2>Chat KOMATI</h2>
         <span class="muted">Nhóm chat nội bộ — bàn giao ca, trao đổi công việc</span>
+        <!-- Ô chọn thời gian chung cho cả khung chat lẫn Sổ ghi chép (v173-dev),
+             nằm góc trên bên phải như các tab khác. -->
+        <div class="period-picker">
+          <select id="chatPeriodSelect" aria-label="Khoảng thời gian">
+            <option value="today" selected>Hôm nay</option>
+            <option value="yesterday">Hôm qua</option>
+            <option value="week">Tuần này</option>
+            <option value="month">Tháng này</option>
+            <option value="custom">Ngày tùy chọn</option>
+          </select>
+          <input id="chatPeriodDate" type="date" hidden>
+        </div>
       </div>
       <p class="muted">Tin nhắn lưu chung cho cả cửa hàng: ca sau vào vẫn đọc được bàn giao của ca trước. Trợ lý KOMATI tự đăng tóm tắt đơn giao hôm nay và cảnh báo hàng sắp hết hạn mỗi ngày.</p>
       <!-- Máy tính: chat 1/2 — Sổ ghi chép 1/2. Điện thoại: xếp dọc (v162-dev). -->
@@ -356,16 +368,6 @@
       <div class="card notebook-card">
         <div class="notebook-head">
           <h3>Sổ ghi chép</h3>
-          <div class="period-picker">
-            <select id="notePeriodSelect" aria-label="Khoảng thời gian">
-              <option value="today" selected>Hôm nay</option>
-              <option value="yesterday">Hôm qua</option>
-              <option value="week">Tuần này</option>
-              <option value="month">Tháng này</option>
-              <option value="custom">Ngày tùy chọn</option>
-            </select>
-            <input id="notePeriodDate" type="date" hidden>
-          </div>
         </div>
         <form id="noteForm" class="note-form" autocomplete="off">
           <input id="noteInput" type="text" placeholder="Ghi thêm việc ngoài lề…" maxlength="500" aria-label="Nội dung ghi chép">
