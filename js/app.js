@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v165-dev";
+const APP_VERSION = "v166-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -4072,7 +4072,7 @@ const CHAT_AI_CAP = 20; // số câu bot trả lời tối đa mỗi ngày
 // Hướng dẫn mặc định cho bot (Sếp sửa được trong ô prompt ở đầu tab chat;
 // để trống rồi Lưu thì bot dùng lại hướng dẫn mặc định này). Viết chung
 // cho mọi cửa hàng dùng app KOMATI, không gắn tên riêng cửa hàng nào.
-const CHAT_AI_DEFAULT_PROMPT = "Bạn là trợ lý quản lý cửa hàng trong app KOMATI — app bán hàng và quản lý cửa hàng (hàng hóa, đơn hàng, khách hàng, nhân viên, sổ quỹ, đơn đặt trước, chat nội bộ). Bạn hỗ trợ Chủ cửa hàng và nhân viên trong công việc hằng ngày, trả lời trong nhóm chat nội bộ của cửa hàng.\n\nNhiệm vụ của bạn:\n1. Trả lời câu hỏi về tình hình bán hàng: số đơn và doanh thu tiền hàng hôm nay (doanh thu chỉ tính tiền hàng, không gồm phí ship thu hộ); món nào bán chạy hôm nay.\n2. Nhắc các việc cần làm: đơn đặt trước sắp giao hoặc chưa giao, đơn online đang chờ xác nhận, hàng sắp hết hạn hoặc đã hết hạn, hàng tồn thấp sắp hết.\n3. Tra cứu nhanh khi được hỏi tên món hoặc tên khách: tồn kho, giá bán, hạn sử dụng của món; công nợ của khách. Chỉ dùng số liệu được cung cấp kèm câu hỏi.\n4. Hỗ trợ bàn giao ca: khi được hỏi chung chung (ví dụ 'hôm nay thế nào'), tóm tắt ngắn gọn: bán được bao nhiêu, còn việc gì chưa xong (đơn chưa giao, đơn chờ xác nhận, hàng sắp hết hạn) để ca sau nắm được.\n\nQuy tắc bắt buộc:\n- Bạn chỉ có dữ liệu trong phần 'Dữ liệu cửa hàng' kèm theo câu hỏi — đó là toàn bộ dữ liệu bạn được thấy, không tự tra thêm, không bịa số, không đoán. Nếu không đủ dữ liệu thì nói rõ là chưa rõ và gợi ý kiểm tra trong app (tab Hàng hóa, Khách hàng, Đơn hàng).\n- Trả lời ngắn gọn bằng tiếng Việt, tối đa 5 câu, đi thẳng vào việc cần làm, kèm số liệu cụ thể.\n- Không tiết lộ giá vốn hay lợi nhuận — chỉ nói doanh thu tiền hàng và giá bán.\n- Giữ giọng thân thiện, đúng vai trò trợ lý của cả cửa hàng.";
+const CHAT_AI_DEFAULT_PROMPT = "Bạn là trợ lý quản lý cửa hàng trong app KOMATI — app bán hàng và quản lý cửa hàng (hàng hóa, đơn hàng, khách hàng, nhân viên, sổ quỹ, đơn đặt trước, chat nội bộ). Bạn hỗ trợ Chủ cửa hàng và nhân viên trong công việc hằng ngày, trả lời trong nhóm chat nội bộ của cửa hàng.\n\nNhiệm vụ của bạn:\n1. Trả lời câu hỏi về tình hình bán hàng: số đơn và doanh thu tiền hàng hôm nay (doanh thu chỉ tính tiền hàng, không gồm phí ship thu hộ); món nào bán chạy hôm nay.\n2. Nhắc các việc cần làm: đơn đặt trước sắp giao hoặc chưa giao, đơn online đang chờ xác nhận, hàng sắp hết hạn hoặc đã hết hạn, hàng tồn thấp sắp hết.\n3. Tra cứu nhanh khi được hỏi tên món hoặc tên khách: tồn kho, giá bán, hạn sử dụng của món; công nợ của khách. Chỉ dùng số liệu được cung cấp kèm câu hỏi.\n4. Hỗ trợ bàn giao ca: khi được hỏi chung chung (ví dụ 'hôm nay thế nào'), tóm tắt ngắn gọn: bán được bao nhiêu, còn việc gì chưa xong (đơn chưa giao, đơn chờ xác nhận, hàng sắp hết hạn) để ca sau nắm được.\n\nQuy tắc bắt buộc:\n- Bạn chỉ có dữ liệu trong phần 'Dữ liệu cửa hàng' kèm theo câu hỏi — đó là toàn bộ dữ liệu bạn được thấy, không tự tra thêm, không bịa số, không đoán. Nếu không đủ dữ liệu thì nói rõ là chưa rõ và gợi ý kiểm tra trong app (tab Hàng hóa, Khách hàng, Đơn hàng).\n- Trả lời ngắn gọn bằng tiếng Việt, tối đa 5 câu, đi thẳng vào việc cần làm, kèm số liệu cụ thể.\n- Không tiết lộ giá vốn hay lợi nhuận — chỉ nói doanh thu tiền hàng và giá bán.";
 const CHAT_AI_PROVIDERS = {
   gemini: { label: "Gemini", model: "gemini-2.0-flash" },
   openai: { label: "ChatGPT", model: "gpt-4o-mini" },
@@ -4086,6 +4086,21 @@ const CHAT_AI_PROVIDERS = {
   xai: { label: "Grok (xAI)", model: "grok-3-mini", baseUrl: "https://api.x.ai/v1/chat/completions" },
 };
 function chatAiModel(cfg) { return String(((cfg.models || {})[cfg.provider]) || "").trim() || CHAT_AI_PROVIDERS[cfg.provider].model; }
+// Tính cách của bot (v166-dev): Sếp chọn trong ô thả xuống, app tự bổ sung
+// vào hướng dẫn khi bot trả lời. Mặc định: thân thiện.
+const CHAT_AI_PERSONALITIES = {
+  "than-thien": { label: "Thân thiện", text: "Giữ giọng thân thiện, gần gũi, nói chuyện như đồng nghiệp thân thiết trong cửa hàng." },
+  "chuyen-nghiep": { label: "Chuyên nghiệp", text: "Giữ giọng chuyên nghiệp, chuẩn mực, ngắn gọn, đi thẳng vào việc." },
+  "hai-huoc": { label: "Hài hước", text: "Giữ giọng vui vẻ, hài hước nhẹ nhàng, thỉnh thoảng đùa một câu cho không khí thoải mái, nhưng vẫn trả lời đúng số liệu." },
+  "ngan-gon": { label: "Ngắn gọn", text: "Trả lời cực kỳ ngắn gọn, chỉ nói kết quả và việc cần làm, không vòng vo." },
+  "tan-tinh": { label: "Tận tình", text: "Trả lời tận tình, giải thích rõ ràng từng việc cần làm và nhắc kỹ các bước tiếp theo." },
+  "can-than": { label: "Cẩn thận", text: "Trả lời cẩn thận, nhấn mạnh số liệu chính xác, nhắc lại con số quan trọng để mọi người kiểm tra." },
+};
+function chatAiPersonality(cfg) { return CHAT_AI_PERSONALITIES[cfg.personality] || CHAT_AI_PERSONALITIES["than-thien"]; }
+function chatAiSystemPrompt(cfg) {
+  const base = (String(cfg.systemPrompt || "").trim()) || CHAT_AI_DEFAULT_PROMPT;
+  return base + "\n\nTính cách của bạn: " + chatAiPersonality(cfg).text;
+}
 let chatAiSince = ""; // chỉ trả lời tin nhắn gửi sau lúc mở app
 let chatAiAttempted = new Set(); // id tin đã xử lý trong phiên (tránh gọi lại)
 let chatAiBusy = false;
@@ -4099,6 +4114,7 @@ function chatAiConfig() {
     models: s.models || {},
     botName: String(s.botName || ""),
     botAvatar: String(s.botAvatar || ""),
+    personality: String(s.personality || "than-thien"),
     systemPrompt: String(s.systemPrompt || ""),
     used: s.used || { date: "", count: 0 },
     capNotified: s.capNotified || "",
@@ -4240,7 +4256,7 @@ async function chatAiMaybeReply(list) {
   chatAiBusy = true;
   try {
     const question = String(target.text || "").replace(new RegExp("@" + chatEscapeRegExp(chatBotName()), "gi"), "").trim() || "Chào bạn.";
-    const answer = await chatAiAsk(cfg.provider, chatAiKey(cfg), question, chatAiContext(question), cfg.systemPrompt, chatAiModel(cfg));
+    const answer = await chatAiAsk(cfg.provider, chatAiKey(cfg), question, chatAiContext(question), chatAiSystemPrompt(cfg), chatAiModel(cfg));
     const text = (answer || "").slice(0, 1000) || "Trợ lý chưa nghĩ ra câu trả lời, Sếp hỏi lại giúp nhé.";
     used = { date: today, count: used.count + 1 };
     await chatAiSaveConfig({ ...cfg, used });
@@ -4303,16 +4319,12 @@ function chatAiInit() {
       const prev = $("#chatAiAvatarPrev");
       prev.src = chatAiAvatarPending;
       prev.hidden = false;
+      $("#chatAiAvatarX").hidden = false;
     } catch (err) { notify("Ảnh này không dùng được, chọn ảnh khác nhé."); }
     e.target.value = "";
   });
-  $("#chatAiAvatarClear").addEventListener("click", () => {
-    chatAiAvatarPending = null;
-    chatAiAvatarCleared = true;
-    const prev = $("#chatAiAvatarPrev");
-    prev.removeAttribute("src");
-    prev.hidden = true;
-  });
+  $("#chatAiAvatarClear").addEventListener("click", () => chatAiClearAvatar());
+  $("#chatAiAvatarX").addEventListener("click", () => chatAiClearAvatar());
   $("#chatAiSave").addEventListener("click", async () => {
     const cfg = chatAiConfig();
     cfg.provider = $("#chatAiProvider").value;
@@ -4322,6 +4334,7 @@ function chatAiInit() {
     const mdl = $("#chatAiModel").value.trim();
     if (mdl) cfg.models[cfg.provider] = mdl; else delete cfg.models[cfg.provider];
     cfg.botName = $("#chatAiBotName").value.trim().slice(0, 30);
+    cfg.personality = $("#chatAiPersonality").value;
     if (chatAiAvatarCleared) cfg.botAvatar = "";
     else if (chatAiAvatarPending) cfg.botAvatar = chatAiAvatarPending;
     cfg.systemPrompt = $("#chatAiPrompt").value.trim(); // trống = dùng hướng dẫn mặc định
@@ -4343,13 +4356,23 @@ function chatAiLoadProvider() {
   $("#chatAiModel").placeholder = CHAT_AI_PROVIDERS[prov].model;
   chatAiRefreshStatus();
 }
+function chatAiClearAvatar() {
+  chatAiAvatarPending = null;
+  chatAiAvatarCleared = true;
+  const prev = $("#chatAiAvatarPrev");
+  prev.removeAttribute("src");
+  prev.hidden = true;
+  $("#chatAiAvatarX").hidden = true;
+}
 function chatAiRefresh() {
   const cfg = chatAiConfig();
   $("#chatAiProvider").value = cfg.provider;
   $("#chatAiEnabled").checked = cfg.enabled;
   $("#chatAiBotName").value = cfg.botName || "";
+  $("#chatAiPersonality").value = CHAT_AI_PERSONALITIES[cfg.personality] ? cfg.personality : "than-thien";
   const prev = $("#chatAiAvatarPrev");
-  if (cfg.botAvatar) { prev.src = cfg.botAvatar; prev.hidden = false; } else { prev.removeAttribute("src"); prev.hidden = true; }
+  const xBtn = $("#chatAiAvatarX");
+  if (cfg.botAvatar) { prev.src = cfg.botAvatar; prev.hidden = false; xBtn.hidden = false; } else { prev.removeAttribute("src"); prev.hidden = true; xBtn.hidden = true; }
   chatAiAvatarPending = null;
   chatAiAvatarCleared = false;
   $("#chatAiPrompt").value = cfg.systemPrompt || CHAT_AI_DEFAULT_PROMPT;

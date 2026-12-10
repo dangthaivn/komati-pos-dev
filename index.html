@@ -317,19 +317,31 @@
           </label>
           <button class="btn btn-primary" type="button" id="chatAiSave">Lưu</button>
         </div>
-        <!-- Tên + ảnh đại diện của bot (v165-dev): đổi tên thì @ gợi ý, tin nhắn bot và chip nhắc tên đều đổi theo. -->
-        <div class="chat-ai-row">
-          <label class="chat-ai-name-label">Tên bot
-            <input id="chatAiBotName" type="text" maxlength="30" placeholder="Trợ lý KOMATI" autocomplete="off" aria-label="Tên bot">
-          </label>
-          <div class="chat-ai-field">Ảnh đại diện
-            <span class="chat-ai-avatar-wrap">
-              <img id="chatAiAvatarPrev" class="chat-ai-avatar-prev" alt="" hidden>
-              <label class="btn btn-outline" for="chatAiAvatarFile" style="cursor:pointer">Chọn ảnh</label>
-              <input id="chatAiAvatarFile" type="file" accept="image/*" hidden>
-              <button type="button" class="btn btn-outline" id="chatAiAvatarClear">Xóa</button>
-            </span>
-          </div>
+        <!-- Tên bot, tính cách bot, ảnh đại diện (v166-dev): mỗi mục 1 dòng, nhãn + ô nhập cùng dòng. -->
+        <div class="chat-ai-line">
+          <span class="chat-ai-lab">Tên bot</span>
+          <input id="chatAiBotName" type="text" maxlength="30" placeholder="Trợ lý KOMATI" autocomplete="off" aria-label="Tên bot">
+        </div>
+        <div class="chat-ai-line">
+          <span class="chat-ai-lab">Tính cách bot</span>
+          <select id="chatAiPersonality" aria-label="Tính cách bot">
+            <option value="than-thien">Thân thiện</option>
+            <option value="chuyen-nghiep">Chuyên nghiệp</option>
+            <option value="hai-huoc">Hài hước</option>
+            <option value="ngan-gon">Ngắn gọn</option>
+            <option value="tan-tinh">Tận tình</option>
+            <option value="can-than">Cẩn thận</option>
+          </select>
+        </div>
+        <div class="chat-ai-line">
+          <span class="chat-ai-lab">Ảnh đại diện</span>
+          <span class="chat-ai-avatar-box">
+            <img id="chatAiAvatarPrev" class="chat-ai-avatar-prev" alt="" hidden>
+            <button type="button" class="chat-ai-avatar-x" id="chatAiAvatarX" title="Xóa ảnh" aria-label="Xóa ảnh" hidden>×</button>
+          </span>
+          <label class="btn btn-outline" for="chatAiAvatarFile" style="cursor:pointer">Chọn ảnh</label>
+          <input id="chatAiAvatarFile" type="file" accept="image/*" hidden>
+          <button type="button" class="btn btn-outline" id="chatAiAvatarClear">Xóa</button>
         </div>
         <label class="chat-ai-prompt-label">Hướng dẫn cho bot (prompt) — bot làm theo hướng dẫn này khi trả lời
           <textarea id="chatAiPrompt" rows="4" maxlength="2000" placeholder="Ví dụ: Bạn là Trợ lý KOMATI, trả lời ngắn gọn bằng tiếng Việt, chỉ dùng số liệu cửa hàng cung cấp, không bịa số…"></textarea>
