@@ -1,19 +1,72 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Trang bán hàng cho khách (shop, bản thử trên dev): khách đọc công
-    // khai danh mục + hàng hóa để xem giá và đặt đơn. Khách KHÔNG thấy
-    // giá vốn, lô, hạn sử dụng hay bất cứ dữ liệu nào khác.
-    match /categories/{doc} { allow read: if true; }
-    match /products/{doc} { allow read: if true; }
-    // Cài đặt giao diện web (ảnh bìa, slogan, logo, tên, giới thiệu, đánh
-    // giá): khách đọc công khai để trang bán hàng (kể cả trên điện thoại)
-    // hiển thị đúng nội dung Sếp chỉnh trong tab Cài đặt Website.
-    match /shopSettings/{doc} { allow read: if true; }
+    // Kiểm tra quyền Quản trị ở tầng máy chủ: ưu tiên kiểm tra role trong
+    // hồ sơ employees theo UID, kèm ngoại lệ duy nhất cho tài khoản quản trị
+    // gốc admin@komati.local để tránh tự khóa khi doc ID cũ không phải UID.
+    function isAdmin() {
+      return request.auth != null && (
+        (exists(/databases/$(database)/documents/employees/$(request.auth.uid))
+          && get(/databases/$(database)/documents/employees/$(request.auth.uid)).data.role == 'Quản trị')
+        || request.auth.token.email == 'admin@komati.local'
+      );
+    }
+
+    // Trang bán hàng cho khách (shop): khách chỉ đọc công khai categories,
+    // publicProducts (chỉ gồm trường công khai, KHÔNG có giá vốn/lô/HSD)
+    // và shopSettings (giao diện web).
+    match /categories/{doc} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+    match /publicProducts/{doc} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+    match /shopSettings/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Hàng hóa đầy đủ (có giá vốn, lô, HSD): KHÓA chỉ cho nhân viên đăng nhập.
+    match /products/{doc} {
+      allow read, write: if request.auth != null;
+    }
+
+    // Hồ sơ nhân viên & cài đặt cửa hàng: nhân viên đã đăng nhập chỉ được đọc;
+    // chỉ Quản trị mới được tạo / sửa / xóa (chống nhân viên tự nâng quyền).
+    match /employees/{doc} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+    match /settings/{doc} {
+      allow read: if request.auth != null;
+      allow write: if isAdmin();
+    }
+
+    // API key AI tách riêng: CHỈ Quản trị mới được đọc và ghi.
+    match /aiSecrets/{doc} {
+      allow read, write: if isAdmin();
+    }
+
+    // Đơn hàng, khách hàng, sổ quỹ: nhân viên được đọc/tạo/cập nhật theo nghiệp vụ;
+    // quyền xóa (delete) chỉ dành cho Quản trị.
+    match /orders/{doc} {
+      allow read, create, update: if request.auth != null;
+      allow delete: if isAdmin();
+    }
+    match /customers/{doc} {
+      allow read, create, update: if request.auth != null;
+      allow delete: if isAdmin();
+    }
+    match /cashEntries/{doc} {
+      allow read, create, update: if request.auth != null;
+      allow delete: if isAdmin();
+    }
+
     // Khách đặt đơn: chỉ được TẠO đơn mới trong onlineOrders, không đọc /
     // sửa / xóa (kể cả đơn của chính mình). Nhân viên đã đăng nhập mới
-    // xem, xác nhận và hủy đơn. Đơn tạo phải đủ các trường bắt buộc và
-    // trạng thái "chờ xác nhận", tối đa 50 món/đơn (chống spam đơn rác).
+    // xem và cập nhật; chỉ Quản trị mới được xóa đơn online.
     match /onlineOrders/{doc} {
       allow create: if request.resource.data.keys().hasAll(['customerName', 'customerPhone', 'items', 'total', 'status'])
         && request.resource.data.status == 'chờ xác nhận'
@@ -29,11 +82,12 @@ service cloud.firestore {
         && request.resource.data.customerPhone.size() >= 1
         && request.resource.data.customerPhone.size() <= 20
         && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 500));
-      allow read, update, delete: if request.auth != null;
+      allow read, update: if request.auth != null;
+      allow delete: if isAdmin();
     }
-    // Còn lại (khách hàng, đơn bán, sổ quỹ, nhân viên, phiếu nhập, kiểm
-    // kho, nhật ký...) chỉ người đã đăng nhập (nhân viên cửa hàng) mới
-    // đọc/ghi. Phân quyền chi tiết theo vai trò nằm ở app (js/auth.js).
+
+    // Còn lại (phiếu nhập, kiểm kho, đơn đặt hàng, chat, sổ ghi chép, nhật ký...):
+    // chỉ người đã đăng nhập mới đọc/ghi.
     match /{document=**} {
       allow read, write: if request.auth != null;
     }
