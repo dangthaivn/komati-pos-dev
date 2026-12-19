@@ -1,10 +1,19 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v188-dev";
+const APP_VERSION = "v189-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Chỉ chấp nhận URL ảnh an toàn (http/https hoặc data:image/png|jpeg|jpg|webp|gif;base64)
+// để chống Stored XSS qua thuộc tính src hoặc style background-image.
+function safeImgUrl(u) {
+  const s = String(u || "").trim();
+  if (!s) return "";
+  if (/^https?:\/\/[^\s"'<>()]+$/i.test(s)) return s;
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(s)) return s;
+  return "";
+}
 const fmt = (n) => DB.fmtMoney(n);
 // Hạn sử dụng ISO "2026-12-30" -> "30/12/2026" để hiện trong ô chọn lô.
 const fmtHSD = (iso) => {
@@ -31,6 +40,14 @@ function findCustomerByPhone(db, phone) {
   const n = normPhone(phone);
   if (!n) return null;
   return db.customers.find((c) => normPhone(c.phone) === n) || null;
+}
+// Tự sinh mã khách hàng không trùng (kể cả khi trước đó đã xóa khách hàng).
+function nextCustomerCode(db) {
+  const list = (db && db.customers) || [];
+  let n = 1000000 + list.length + 1;
+  let code;
+  do { code = "KH" + String(n); n++; } while (list.some((c) => c.code === code));
+  return code;
 }
 function findProductByCode(db, code, excludeId) {
   const c = String(code || "").trim().toLowerCase();
@@ -669,10 +686,11 @@ function renderProducts() {
   $("#productTable").innerHTML = pageList.map((p) => {
     const cat = db.categories.find((c) => c.id === p.categoryId);
     const isExp = exp.find((e) => e.id === p.id);
+    const imgUrl = safeImgUrl(p.image);
     return `<tr>
       <td class="cb"><input type="checkbox" class="row-check" data-id="${p.id}" ${productSel.has(p.id) ? "checked" : ""}></td>
       <td>${esc(p.code)}</td>
-      <td><div style="display:flex;gap:8px;align-items:center"><span class="thumb" style="flex:none">${p.image ? `<img src="${p.image}" alt="">` : "🖼️"}</span>
+      <td><div style="display:flex;gap:8px;align-items:center"><span class="thumb" style="flex:none">${imgUrl ? `<img src="${esc(imgUrl)}" alt="">` : "🖼️"}</span>
         <span><span class="pname">${esc(p.name)}</span>${p.isBundle ? ` <span class="badge badge-blue">Combo</span>` : ""}<br><span class="psub">${esc(p.unit)}${p.units.length ? " · +" + p.units.map((u) => u.name).join(", ") : ""}${p.isBundle ? " · chọn thành phần lúc bán" : ""}</span></span></div></td>
       <td><span class="pcat">${esc(cat ? cat.name : "")}</span></td>
       <td class="num">${fmt(p.price)}</td><td class="num">${p.isBundle ? `<span class="muted">—</span>` : fmt(p.costPrice)}</td>
@@ -853,8 +871,9 @@ function openProductForm(p, opts) {
   // mới). Khung xem trước đặt ngoài <label> để bấm ✕ không vô tình mở
   // lại hộp chọn file.
   function drawImagePreview() {
-    $("#productImagePrev", card).innerHTML = imageData
-      ? `<span class="pf-img-prev"><img src="${esc(imageData)}" alt="Ảnh hàng hóa"><button type="button" id="productImageRemove" title="Xóa ảnh">✕</button></span>`
+    const safeUrl = safeImgUrl(imageData);
+    $("#productImagePrev", card).innerHTML = safeUrl
+      ? `<span class="pf-img-prev"><img src="${esc(safeUrl)}" alt="Ảnh hàng hóa"><button type="button" id="productImageRemove" title="Xóa ảnh">✕</button></span>`
       : "";
     const rm = $("#productImageRemove", card);
     if (rm) rm.onclick = () => {
@@ -1204,9 +1223,11 @@ async function notifyStockChange(p, oldStock, newStock, source) {
       createdBy: me.username || "", createdByRole: me.role || "",
       source, createdAt: new Date().toISOString(),
     });
-    // Gọi function ngay để đẩy trong vài giây (như shop gọi sau khi đặt
-    // đơn); Scheduler mỗi phút cũng quét nên gọi trượt vẫn báo.
-    fetch("https://asia-southeast1-komati-31dc0.cloudfunctions.net/checkNewOrders", { method: "GET" }).catch(() => {});
+    // Gọi function ngay để đẩy trong vài giây (chỉ chạy trên bản chính komati-31dc0,
+    // tuyệt đối không gọi từ bản dev).
+    if (window.KOMATI_FIREBASE_CONFIG && window.KOMATI_FIREBASE_CONFIG.projectId === "komati-31dc0") {
+      fetch("https://asia-southeast1-komati-31dc0.cloudfunctions.net/checkNewOrders", { method: "GET" }).catch(() => {});
+    }
   } catch (e) { console.warn("Ghi sự kiện thay đổi tồn kho chưa được:", e); }
 }
 
@@ -1608,19 +1629,23 @@ function openStockInVoucher(restore) {
   };
   $("#siCancelKeep", card).onclick = () => { cancelConfirmEl.style.display = "none"; };
   $("#siCancelDrop", card).onclick = () => closeModal();
+  let siVoucherCode = null;
   $("#siSave", card).onclick = async () => {
+    if (!Auth.can("products")) { notify("Tài khoản này không có quyền nhập hàng."); return; }
     if (!lines.length) { notify("Chưa có mặt hàng nào trong phiếu."); return; }
-    // Chụp lại phiếu lúc bấm Lưu: lưu theo bản chụp này để nhân viên sửa
-    // hay xóa dòng trong lúc đang lưu cũng không làm lệch phiếu.
-    const toSave = lines.map((l) => ({ ...l }));
-    for (const l of toSave) {
+    // Chỉ xử lý các dòng chưa lưu thành công (nếu lần trước mất mạng giữa chừng,
+    // dòng đã đánh dấu _saved sẽ được bỏ qua để không cộng đôi tồn kho).
+    const pending = lines.filter((l) => !l._saved);
+    if (!pending.length) { closeModal(); renderProducts(); return; }
+    for (const l of pending) {
       const p = findProduct(l.productId);
       if (!p) continue;
       const err = siValidateLine(p, l);
       if (err) { notify(err); return; }
     }
-    const total = siVoucherTotals(toSave);
-    const code = "PN" + Date.now().toString().slice(-6);
+    const total = siVoucherTotals(lines);
+    if (!siVoucherCode) siVoucherCode = "PN" + Date.now().toString().slice(-6);
+    const code = siVoucherCode;
     const note = $("#siNote", card).value.trim();
     const changedUnits = [];
     // Phiếu nhiều mặt hàng thì mỗi dòng là 2 lần ghi Firestore nên có thể
@@ -1630,36 +1655,41 @@ function openStockInVoucher(restore) {
     const cancelBtn = $("#siCancel", card);
     saveBtn.disabled = true; cancelBtn.disabled = true;
     const setProgress = (i) => {
-      saveBtn.textContent = toSave.length > 1 ? `Đang lưu… ${i}/${toSave.length}` : "Đang lưu…";
-      totalsEl.textContent = `Đang lưu… ${i}/${toSave.length} mặt hàng`;
+      saveBtn.textContent = pending.length > 1 ? `Đang lưu… ${i}/${pending.length}` : "Đang lưu…";
+      totalsEl.textContent = `Đang lưu… ${i}/${pending.length} mặt hàng`;
     };
     setProgress(0);
     try {
       let done = 0;
-      for (const l of toSave) {
+      for (const l of pending) {
         const p = findProduct(l.productId);
-        if (!p) continue;
+        if (!p) { l._saved = true; done++; setProgress(done); continue; }
+        // Clone sâu sản phẩm trước khi chỉnh sửa và ghi Firestore để không làm lệch
+        // dữ liệu bộ nhớ cục bộ nếu DB.put gặp lỗi mạng.
+        const nextP = { ...p, lots: Array.isArray(p.lots) ? p.lots.map((lot) => ({ ...lot })) : p.lots };
         // Sửa đơn vị ngay lúc nhập: đơn vị mới ghi đè lên mặt hàng.
         const newUnit = String(l.unit || "").trim();
-        if (newUnit && newUnit !== p.unit) {
-          changedUnits.push(`${p.name} (${p.unit} → ${newUnit})`);
-          p.unit = newUnit;
+        if (newUnit && newUnit !== nextP.unit) {
+          changedUnits.push(`${nextP.name} (${nextP.unit} → ${newUnit})`);
+          nextP.unit = newUnit;
         }
         // Chỉ ghi lô/HSD khi đã tích "Hàng có HSD"; không tích thì nhập
         // thường (cộng vào lô không HSD hoặc tồn thẳng như trước).
-        const lotCode = siApplyStockIn(p, l.qty, l.hasHSD ? (l.expiry || null) : null, l.hasHSD ? (l.lot || "").trim() : "");
-        await DB.put("products", p);
-        await DB.put("stockIns", { id: DB.uid("si"), voucherCode: code, productId: p.id, name: p.name, unit: newUnit, qty: l.qty, cost: l.cost, lotCode: lotCode || "", expiryDate: l.hasHSD ? (l.expiry || null) : null, date: todayStr(), time: new Date().toISOString(), note });
+        const lotCode = siApplyStockIn(nextP, l.qty, l.hasHSD ? (l.expiry || null) : null, l.hasHSD ? (l.lot || "").trim() : "");
+        await DB.put("products", nextP);
+        await DB.put("stockIns", { id: DB.uid("si"), voucherCode: code, productId: nextP.id, name: nextP.name, unit: newUnit, qty: l.qty, cost: l.cost, lotCode: lotCode || "", expiryDate: l.hasHSD ? (l.expiry || null) : null, date: todayStr(), time: new Date().toISOString(), note });
+        l._saved = true;
         done++;
         setProgress(done);
       }
       // Nhập hàng KHÔNG ghi phiếu chi vào Sổ quỹ (hàng mua từ kênh khác) —
       // phiếu chỉ ghi nhận số lượng, giá nhập và hạn sử dụng để bán hàng.
-      DB.logActivity(`Nhập kho theo phiếu ${code}: ${toSave.length} mặt hàng`, total, "📥");
+      DB.logActivity(`Nhập kho theo phiếu ${code}: ${lines.length} mặt hàng`, total, "📥");
       closeModal(); renderProducts();
       notify(`Đã lưu phiếu nhập ${code} - ${fmt(total)}đ${changedUnits.length ? `. Đổi đơn vị: ${changedUnits.slice(0, 3).join("; ")}${changedUnits.length > 3 ? ` và ${changedUnits.length - 3} mặt hàng khác` : ""}` : ""}`);
     } catch (err) {
-      // Lưu dở (mất mạng...): mở nút lại để admin thử lại, phiếu vẫn còn.
+      // Lưu dở (mất mạng...): mở nút lại để admin thử lại, các dòng đã lưu
+      // xong đã được đánh dấu _saved nên bấm Lưu lại sẽ chỉ lưu phần còn thiếu.
       saveBtn.disabled = false; cancelBtn.disabled = false;
       saveBtn.textContent = "Lưu phiếu nhập";
       renderTotals();
@@ -1781,6 +1811,7 @@ function openImportModal() {
 $("#importProductsBtn").addEventListener("click", openImportModal);
 
 async function handleProductImport(e) {
+  if (!Auth.can("products")) { notify("Tài khoản này không có quyền nhập hàng hóa."); return; }
   const f = e.target.files[0]; if (!f) return;
   const res = $("#impResult");
   const pickBtn = $("#impPickBtn");
@@ -1837,18 +1868,21 @@ async function handleProductImport(e) {
     if (missing.length) { skipped++; skipReasons.push(`Dòng ${i + 1}: thiếu ${missing.join(", ")}`); continue; }
     let cat = db.categories.find((c) => c.name.toLowerCase() === catName.toLowerCase());
     if (!cat) { cat = { id: DB.uid("cat"), name: catName }; await DB.put("categories", cat); }
-    const price = parseMoneyCell(priceRaw);
-    const cost = parseMoneyCell(col.cost >= 0 ? r[col.cost] : 0);
-    const stock = moneyInput(col.stock >= 0 ? r[col.stock] : 0);
+    const price = Math.max(0, parseMoneyCell(priceRaw));
+    const cost = Math.max(0, parseMoneyCell(col.cost >= 0 ? r[col.cost] : 0));
+    const stock = Math.max(0, moneyInput(col.stock >= 0 ? r[col.stock] : 0));
     const expiry = parseExpiry(col.expiry >= 0 ? r[col.expiry] : "");
-    const image = val(col.image);
+    const image = safeImgUrl(val(col.image));
     const existing = db.products.find((p) => p.code.toLowerCase() === code.toLowerCase());
     if (existing) {
       existing.name = name; existing.unit = unit; existing.categoryId = cat.id;
-      existing.price = price; existing.costPrice = cost; existing.image = image;
-      existing.expiryDate = expiry;
-      // Chỉ cập nhật tồn kho khi mặt hàng chưa quản lý theo lô (lô quản lý tồn riêng).
-      if (!(existing.lots && existing.lots.length)) existing.stock = stock;
+      existing.price = price; existing.costPrice = cost;
+      if (image) existing.image = image;
+      // Chỉ cập nhật tồn kho và HSD khi mặt hàng chưa quản lý theo lô (lô quản lý tồn và HSD riêng).
+      if (!(existing.lots && existing.lots.length)) {
+        existing.stock = stock;
+        existing.expiryDate = expiry;
+      }
       await DB.put("products", existing);
       updated++;
     } else {
@@ -1888,7 +1922,7 @@ function parseMoneyCell(v) {
     else num = parseFloat(parts.join(""));
   }
   if (isNaN(num)) return 0;
-  return Math.round(neg ? -num : num);
+  return Math.max(0, Math.round(neg ? -num : num));
 }
 
 // Hạn sử dụng trong file Excel có thể là số seri ngày của Excel (VD 45992),
@@ -1907,11 +1941,12 @@ function parseExpiry(raw) {
   const m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
   if (m) return `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  return s;
+  return null;
 }
 
 /* ---------- Quản lý Nhóm hàng ---------- */
 function openCategoryModal() {
+  if (!Auth.can("products")) { notify("Tài khoản này không có quyền quản lý nhóm hàng."); return; }
   const db = DB.get();
   const count = (id) => db.products.filter((p) => p.categoryId === id).length;
   openModal(`<h3>🗂 Nhóm hàng</h3>
@@ -2076,11 +2111,17 @@ $("#checkAllOrders").addEventListener("change", (e) => {
   renderOrders();
 });
 $("#bulkDeleteOrders").addEventListener("click", async () => {
+  if (!isAdminUser()) { notify("Chỉ quản trị viên mới được xóa hóa đơn."); return; }
   if (!orderSel.size) return;
   if (await confirmBox("Xóa hóa đơn", `Xóa ${orderSel.size} hóa đơn đã chọn? Hàng của hóa đơn đã hoàn thành sẽ được trả lại kho, tiền đã thu sẽ được hoàn lại.`)) {
     for (const id of [...orderSel]) {
       const o = DB.get().orders.find((x) => x.id === id);
       if (o && o.status === "completed") await reverseOrderEffects(o);
+      // Xóa sạch các phiếu sổ quỹ tự sinh gắn theo hóa đơn này để không để lại phiếu mồ côi.
+      const linkedEntries = (DB.get().cashEntries || []).filter((x) =>
+        x.orderId === id && (x.category === "Bán hàng" || x.category === "Bán hàng ghi nợ" || x.category === "Chi hộ phí ship")
+      );
+      for (const ce of linkedEntries) await DB.remove("cashEntries", ce.id);
       await DB.remove("orders", id);
       if (o) DB.logActivity(`Xóa hóa đơn ${o.code}`, orderStats(o).revenue, "🗑️");
     }
@@ -2103,7 +2144,7 @@ let onlineDateFilter = "today"; // today | yesterday | week | month | custom (ch
 let onlineSelected = new Set(); // id các đơn online đã tích chọn (để xóa hàng loạt)
 async function fetchOnlineOrders() {
   if (!DB.isFirebase()) return [];
-  const snap = await firebase.firestore().collection("onlineOrders").orderBy("createdAt", "desc").limit(50).get();
+  const snap = await firebase.firestore().collection("onlineOrders").orderBy("createdAt", "desc").limit(200).get();
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 function onlineStatusBadge(s) {
@@ -2137,10 +2178,10 @@ function onlineActualQty(it) {
   const q = (typeof it.actualQty === "number" ? it.actualQty : it.qty);
   return Math.max(0, Number(q) || 0);
 }
-// Tổng tiền theo số lượng thực tế + phí ship (tính lại trực tiếp).
+// Tổng tiền theo số lượng thực tế + phí ship (làm tròn từng dòng trước khi cộng để khớp tin nhắn Zalo).
 function onlineActualTotal(o) {
-  const goods = (o.items || []).reduce((s, it) => s + onlineActualQty(it) * (Number(it.price) || 0), 0);
-  return Math.round(goods + (Number(o.shipFee) || 0));
+  const goods = (o.items || []).reduce((s, it) => s + Math.round(onlineActualQty(it) * (Number(it.price) || 0)), 0);
+  return goods + Math.round(Number(o.shipFee) || 0);
 }
 function onlineZaloLink(phone) {
   const digits = String(phone || "").replace(/\D/g, "");
@@ -2407,6 +2448,20 @@ async function transferOnlineOrderToPOS(id) {
   const o = onlineOrdersCache.find((x) => x.id === id);
   if (!o) return;
   if (o.status !== "chờ xác nhận") { notify("Đơn này đã được xử lý rồi."); return; }
+  // Kiểm tra lại trạng thái mới nhất trên Firestore trước khi chuyển sang POS (chống 2 máy cùng xử lý 1 đơn).
+  if (DB.isFirebase()) {
+    try {
+      const snap = await firebase.firestore().collection("onlineOrders").doc(id).get();
+      if (!snap.exists) { notify("Đơn online này không còn tồn tại."); renderOnlineOrders(); return; }
+      const fresh = snap.data();
+      if (fresh.status !== "chờ xác nhận") {
+        o.status = fresh.status;
+        notify("Đơn này đã được máy khác xử lý rồi.");
+        renderOnlineOrders();
+        return;
+      }
+    } catch (e) { /* mất mạng thoáng qua: tiếp tục dùng cache */ }
+  }
   const total = onlineActualTotal(o);
   // Kiểm tra tồn kho theo số lượng THỰC TẾ trước khi chuyển qua POS.
   const db = DB.get();
@@ -2415,20 +2470,19 @@ async function transferOnlineOrderToPOS(id) {
     const need = onlineActualQty(it);
     const p = db.products.find((x) => x.id === it.productId);
     if (!p) { short.push(`${it.name} (không còn trong kho)`); continue; }
-    if ((Number(p.stock) || 0) < need) short.push(`${it.name} (còn ${DB.roundQty(p.stock)} ${esc(p.unit)}, cần ${DB.roundQty(need)})`);
+    if ((Number(p.stock) || 0) < need) short.push(`${it.name} (còn ${DB.roundQty(p.stock)} ${p.unit || ""}, cần ${DB.roundQty(need)})`);
   }
   if (short.length) {
     notify("Không đủ hàng để chuyển qua POS: " + short.join("; ") + ".");
     return;
   }
   if (!await confirmBox("Chuyển đơn qua POS", `Chuyển đơn ${o.code} (${fmt(total)}đ) qua POS để in và giao hàng cho ${o.customerName}? Kho sẽ trừ khi bấm LƯU & IN ở POS.`, "Chuyển", "btn-primary")) return;
-  // Tìm khách theo SĐT; chưa có thì tạo mới để đơn POS gắn đúng khách.
-  const phoneDigits = String(o.customerPhone || "").replace(/\D/g, "");
-  let customer = db.customers.find((c) => String(c.phone || "").replace(/\D/g, "") === phoneDigits && phoneDigits);
+  // Tìm khách theo SĐT (chuẩn hóa +84 / 0); chưa có thì tạo mới với mã chống trùng.
+  let customer = findCustomerByPhone(db, o.customerPhone);
   if (!customer) {
     customer = {
       id: DB.uid("kh"),
-      code: "KH" + String(1000000 + db.customers.length + 1),
+      code: nextCustomerCode(db),
       name: o.customerName || "Khách online",
       phone: o.customerPhone || "",
       address: o.customerAddress || "",
@@ -2491,6 +2545,8 @@ async function cancelOnlineOrder(id) {
 async function refundCompletedOnlineOrder(o) {
   const posCode = o.posOrderCode || "";
   if (!posCode) { console.warn(`Đơn online ${o.code} chưa có posOrderCode — không có kho/tiền để hoàn.`); return { refunded: false, posCode: "", amount: 0 }; }
+  // Tải lại dữ liệu mới nhất trước khi tìm đơn POS để tránh bỏ sót đơn vừa tạo từ máy khác.
+  try { await DB.reload(); } catch (e) { /* dùng cache hiện tại nếu mất mạng */ }
   const db = DB.get();
   const pos = db.orders.find((x) => x.code === posCode);
   if (!pos) { console.warn(`Không tìm thấy đơn POS ${posCode} của đơn online ${o.code} — hủy/xóa đơn online, không hoàn kho/tiền.`); return { refunded: false, posCode, amount: 0 }; }
@@ -2629,6 +2685,7 @@ function syncOnlineBellSelect() {
   sel.onchange = () => setOnlineBell(sel.value);
 }
 async function setOnlineBell(key) {
+  if (!isAdminUser()) return;
   if (!ONLINE_BELLS[key]) key = ONLINE_BELL_DEFAULT;
   const s = DB.get().settings || {};
   s.onlineBell = key;
@@ -2643,7 +2700,7 @@ function onlineListSignature(list) {
 // về trong 1-2 giây thay cho kiểm tra mỗi 30 giây như trước.
 function startOnlineOrderListener() {
   if (!DB.isFirebase() || onlineListenerUnsub) return;
-  const q = firebase.firestore().collection("onlineOrders").orderBy("createdAt", "desc").limit(50);
+  const q = firebase.firestore().collection("onlineOrders").orderBy("createdAt", "desc").limit(200);
   onlineListenerUnsub = q.onSnapshot((snap) => {
     onlineListenerRetries = 0;
     const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -2724,6 +2781,7 @@ async function getShopSettings() {
   } catch (e) { console.warn("Không tải được cài đặt web:", e); return {}; }
 }
 async function saveShopSettings(patch, msg) {
+  if (!isAdminUser()) { notify("Chỉ quản trị viên mới được thay đổi Cài đặt Website."); return; }
   await firebase.firestore().collection("shopSettings").doc("main").set(patch, { merge: true });
   if (msg) notify(msg);
 }
@@ -2780,6 +2838,7 @@ function sortByShopOrder(list, tiebreak) {
 }
 // Đổi vị trí: viết lại shopOrder = 0,1,2,... cho cả danh sách theo thứ tự mới.
 async function reorderShopItems(coll, ordered) {
+  if (!isAdminUser()) return;
   await Promise.all(ordered.map((item, i) => {
     item.shopOrder = i;
     return DB.put(coll, item);
@@ -2790,7 +2849,32 @@ function shopStockOk(p) {
 }
 
 async function renderShopSettings() {
+  if (!isAdminUser()) return;
   const db = DB.get();
+  // Nút đồng bộ toàn bộ products -> publicProducts (chỉ Quản trị thấy/bấm).
+  const syncBtn = $("#syncPublicProductsBtn");
+  if (syncBtn) {
+    syncBtn.hidden = !DB.isFirebase();
+    syncBtn.onclick = async () => {
+      if (!isAdminUser()) { notify("Chỉ quản trị viên mới được đồng bộ hàng hóa lên web."); return; }
+      if (!DB.isFirebase()) { notify("Chế độ demo không cần đồng bộ Firestore."); return; }
+      syncBtn.disabled = true;
+      const oldText = syncBtn.textContent;
+      syncBtn.textContent = "⏳ Đang đồng bộ…";
+      try {
+        const res = await DB.syncAllPublicProducts((done, total) => {
+          syncBtn.textContent = `⏳ Đang đồng bộ… ${done}/${total}`;
+        });
+        notify(`Đã đồng bộ ${res.synced} mặt hàng lên trang bán hàng (ẩn giá vốn, lô, HSD)${res.removed ? ` và dọn ${res.removed} mục thừa` : ""}.`);
+      } catch (err) {
+        console.error("Đồng bộ publicProducts thất bại:", err);
+        notify(`Đồng bộ chưa xong (${(err && err.message) || "lỗi mạng"}). Thử lại sau.`);
+      } finally {
+        syncBtn.disabled = false;
+        syncBtn.textContent = oldText;
+      }
+    };
+  }
   const settings = await getShopSettings();
   const defaults = await getShopDefaults();
   // --- Điền form ở cột trái (không đè lên ô đang gõ) ---
@@ -2952,6 +3036,7 @@ function shopGroupList(catId) {
     (a, b) => String(b.code || "").localeCompare(String(a.code || "")));
 }
 async function moveShopProduct(pid, catId, mode) {
+  if (!isAdminUser()) return { moved: false };
   const list = shopGroupList(catId);
   const idx = list.findIndex((p) => p.id === pid);
   if (idx < 0) return { moved: false };
@@ -2972,8 +3057,8 @@ async function moveShopProduct(pid, catId, mode) {
 function renderWebShopPreview(db, settings, defaults) {
   const wrap = $("#webshopPreview");
   if (!wrap) return;
-  const heroImg = settings.heroImage || defaults.heroImage || "";
-  const logoImg = settings.logoImage || defaults.logoImage || "";
+  const heroImg = safeImgUrl(settings.heroImage || defaults.heroImage || "");
+  const logoImg = safeImgUrl(settings.logoImage || defaults.logoImage || "");
   const slogan1 = settings.slogan1 ?? SHOP_SETTINGS_DEFAULTS.slogan1;
   const slogan2 = settings.slogan2 ?? SHOP_SETTINGS_DEFAULTS.slogan2;
   const storeName = settings.storeName ?? SHOP_SETTINGS_DEFAULTS.storeName;
@@ -2997,8 +3082,9 @@ function renderWebShopPreview(db, settings, defaults) {
       <div class="pv-group-head"><h2>${esc(c.name)}</h2><div class="gcount">${allItems.length} món còn hàng</div></div>
       <div class="pv-grid">${items.map((p) => {
         const idx = allItems.findIndex((q) => q.id === p.id);
+        const pImg = safeImgUrl(p.image);
         return `<div class="pv-card">
-        <div class="pv-thumb">${p.image ? `<img src="${esc(p.image)}" alt="">` : "🖼️"}</div>
+        <div class="pv-thumb">${pImg ? `<img src="${esc(pImg)}" alt="">` : "🖼️"}</div>
         <div class="pv-body"><div class="pv-name">${esc(p.name)}</div>
         <div class="pv-move">
           <button class="pv-mv" type="button" data-mv="top" data-pid="${esc(p.id)}" data-cat="${esc(c.id)}" ${idx === 0 ? "disabled" : ""} title="Đưa lên đầu nhóm">⤒ Lên đầu</button>
@@ -3020,7 +3106,8 @@ function renderWebShopPreview(db, settings, defaults) {
     <div class="pv-rev-grid">${reviews.map((r, i) => {
       const initials = String(r.name || "?").replace(/^(Chị|Anh|Cô|Chú|Bác)\s+/i, "").split(/\s+/).map((w) => w[0] || "").join("").slice(0, 2).toUpperCase() || "?";
       // Có ảnh khách hàng thì hiện ảnh, không có thì hiện viết tắt như cũ.
-      const avt = r.avatar ? `<span class="pv-rev-avt"><img src="${esc(r.avatar)}" alt=""></span>` : `<span class="pv-rev-avt" style="background:${revColors[i % 3]}">${esc(initials)}</span>`;
+      const avUrl = safeImgUrl(r.avatar);
+      const avt = avUrl ? `<span class="pv-rev-avt"><img src="${esc(avUrl)}" alt=""></span>` : `<span class="pv-rev-avt" style="background:${revColors[i % 3]}">${esc(initials)}</span>`;
       return `<div class="pv-rev-card">
         <div class="pv-rev-top">${avt}<span><span class="pv-rev-name">${esc(r.name || "")}</span><span class="pv-rev-stars">★★★★★</span></span></div>
         <p class="pv-rev-text">“${esc(r.text || "")}”</p>
@@ -3028,13 +3115,13 @@ function renderWebShopPreview(db, settings, defaults) {
     }).join("")}</div>
   </section>`;
   wrap.innerHTML = `
-    <div class="pv-hero" id="pvHero" style="${heroImg ? `background-image:url(${heroImg});` : ""}background-position:center ${heroPos}%">
+    <div class="pv-hero" id="pvHero" style="${heroImg ? `background-image:url('${esc(heroImg)}');` : ""}background-position:center ${heroPos}%">
       <h1>${esc(slogan1)}<br><span class="tone">${esc(slogan2)}</span></h1>
       <span class="pv-drag-hint">Kéo ảnh lên/xuống để chỉnh vị trí</span>
     </div>
     <div class="pv-head">
       <div class="pv-brand">
-        <span class="pv-logo-wrap">${logoImg ? `<img class="pv-logo" src="${logoImg}" alt="Logo">` : `<span class="pv-logo-fallback">F</span>`}</span>
+        <span class="pv-logo-wrap">${logoImg ? `<img class="pv-logo" src="${esc(logoImg)}" alt="Logo">` : `<span class="pv-logo-fallback">F</span>`}</span>
         <span><span class="pv-name">${esc(storeName)}</span>
         <span class="pv-tag">${esc(tag)}</span></span>
       </div>
@@ -3112,6 +3199,7 @@ function renderShopCatList(db) {
     </div>`;
   }).join("") || '<p class="muted">Chưa có nhóm hàng nào.</p>';
   el.querySelectorAll("[data-shop-cat]").forEach((cb) => (cb.onchange = async () => {
+    if (!isAdminUser()) return;
     const cat = db.categories.find((x) => x.id === cb.dataset.shopCat);
     if (!cat) return;
     cat.shopVisible = cb.checked;
@@ -3121,6 +3209,7 @@ function renderShopCatList(db) {
     renderShopSettings();
   }));
   const moveCat = async (id, dir) => {
+    if (!isAdminUser()) return;
     const idx = cats.findIndex((c) => c.id === id);
     const j = idx + dir;
     if (idx < 0 || j < 0 || j >= cats.length) return;
@@ -3152,7 +3241,7 @@ $("#onlineTestBellBtn").addEventListener("click", () => { playNewOrderSound(); n
 function openOrderDetail(o, mode = "view") {
   const s = orderStats(o);
   const staff = isStaffUser();
-  const edit = mode === "edit";
+  const edit = mode === "edit" && isAdminUser();
   const card = openModal(`<div class="od-title"><h3>Hóa đơn ${esc(o.code)}</h3><button type="button" class="od-x" title="Đóng">✕</button></div>
     <p class="muted">${dLabel(o.date)} · ${esc(o.customerName || "Khách lẻ")} · ${payLabelOrder(o)} · ${o.status === "completed" ? "Hoàn thành" : o.status === "returned" ? "Đã trả hàng" : "Đã hủy"}</p>
     <div class="od-items">
@@ -3209,6 +3298,7 @@ function openOrderDetail(o, mode = "view") {
     const newPay = $("#odPaySel", card).value;
     const newCodMethod = newPay === "cod" ? ($("#odCodMethod", card) ? $("#odCodMethod", card).value : "cash") : null;
     if (newPay === o.payment && !(newPay === "cod" && newCodMethod !== (o.codMethod || "cash"))) { notify("Phương thức thanh toán không đổi."); return; }
+    if (newPay === "debt" && !o.customerId) { notify("Đơn khách lẻ không thể đổi sang Ghi nợ."); return; }
     const s2 = orderStats(o);
     const fx = [];
     if (newPay === "cash") fx.push(`két nhận ${fmt(s2.revenue)}đ tiền mặt`);
@@ -3274,6 +3364,13 @@ async function reverseOrderEffects(o) {
     }
   }
   const s = orderStats(o);
+  // Xóa phiếu "Chi hộ phí ship" gắn theo đơn (nếu có) để khi hủy/trả đơn
+  // không bị trừ két 2 lần phí ship.
+  const shipEntries = db.cashEntries.filter((x) => x.orderId === o.id && x.category === "Chi hộ phí ship");
+  for (const se of shipEntries) await DB.remove("cashEntries", se.id);
+  // Trừ lại tổng mua của khách hàng (áp dụng cho mọi hình thức thanh toán).
+  const cust = o.customerId ? db.customers.find((x) => x.id === o.customerId) : null;
+  if (cust) cust.totalBought = Math.max(0, (cust.totalBought || 0) - s.revenue);
   if (o.payment === "cod") {
     // COD: shipper đã ứng tiền hàng và giữ phí ship — hủy/trả thì chỉ
     // hoàn tiền hàng (khách không nhận hàng thì tiền về tay shipper,
@@ -3288,10 +3385,27 @@ async function reverseOrderEffects(o) {
     // Thiếu method thì entryMethod mặc định là "cash" nên két bị trừ oan
     // (đơn HD261205016).
     await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Hoàn tiền trả hàng", method: o.payment, amount: s.revenue, person: o.customerName || "Khách lẻ", note: `Hoàn tiền hóa đơn ${o.code}`, orderId: o.id });
-  } else if (o.payment === "debt" && o.customerId) {
-    const c = db.customers.find((x) => x.id === o.customerId);
-    if (c) { c.debt = Math.max(0, (c.debt || 0) - s.revenue); await DB.put("customers", c); }
+  } else if (o.payment === "debt" && cust) {
+    const curDebt = cust.debt || 0;
+    if (curDebt >= s.revenue) {
+      cust.debt = curDebt - s.revenue;
+    } else {
+      // Khách đã trả bớt (hoặc trả hết) nợ trước khi trả hàng: trừ hết nợ
+      // hiện tại và tạo phiếu chi hoàn lại phần tiền chênh lệch cho khách.
+      const refundExcess = s.revenue - curDebt;
+      cust.debt = 0;
+      if (refundExcess > 0) {
+        await DB.put("cashEntries", {
+          id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6),
+          date: todayStr(), time: new Date().toISOString(),
+          type: "out", category: "Chi khác", method: "cash",
+          amount: refundExcess, person: o.customerName || "Khách lẻ",
+          note: `Hoàn tiền chênh lệch trả hàng đơn nợ ${o.code}`, orderId: o.id,
+        });
+      }
+    }
   }
+  if (cust) await DB.put("customers", cust);
 }
 /* Đổi phương thức thanh toán của 1 đơn đã hoàn thành (chỉ quản trị viên,
    sửa khi nhân viên chọn nhầm): đảo ngược ảnh hưởng của phương thức cũ
@@ -3305,13 +3419,18 @@ async function reverseOrderEffects(o) {
      ship); từ COD sang phương thức khác mà có ship thì tạo phiếu chi hộ
      (cửa hàng trả shipper). */
 async function changeOrderPayment(o, newPay, codMethod) {
+  if (!isAdminUser()) { notify("Chỉ quản trị viên mới được đổi phương thức thanh toán."); return; }
   const db = DB.get();
   const s = orderStats(o);
   const oldPay = o.payment;
   const oldLabel = payLabelOrder(o);
+  // Chặn đổi đơn Khách lẻ sang Ghi nợ (không có khách để ghi công nợ).
+  if (newPay === "debt" && !o.customerId) { notify("Đơn khách lẻ không thể đổi sang Ghi nợ."); return; }
   // Cùng phương thức thì không đổi, trừ khi vẫn là COD mà đổi cách shipper
   // trả (tiền mặt ↔ chuyển khoản) — khi đó vẫn phải ghi lại phiếu bán hàng.
   if (oldPay === newPay && !(newPay === "cod" && (codMethod || "cash") !== (o.codMethod || "cash"))) return;
+  // Giữ nguyên ngày gốc của hóa đơn khi tạo lại phiếu sổ quỹ để không lệch quỹ giữa các ngày.
+  const entryDate = o.date || todayStr();
   const oldSales = db.cashEntries.filter((x) => x.orderId === o.id && (x.category === "Bán hàng" || x.category === "Bán hàng ghi nợ"));
   for (const e of oldSales) await DB.remove("cashEntries", e.id);
   if (o.customerId) {
@@ -3325,21 +3444,21 @@ async function changeOrderPayment(o, newPay, codMethod) {
   if (newPay === "cod") {
     for (const e of shipEntries) await DB.remove("cashEntries", e.id);
   } else if (oldPay === "cod" && s.ship > 0 && !shipEntries.length) {
-    await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: todayStr(), time: new Date().toISOString(), type: "out", category: "Chi hộ phí ship", method: "cash", amount: s.ship, person: "Shipper", note: `Chi hộ phí ship ${o.code}`, orderId: o.id });
+    await DB.put("cashEntries", { id: DB.uid("pc"), code: "PC" + Date.now().toString().slice(-6), date: entryDate, time: new Date().toISOString(), type: "out", category: "Chi hộ phí ship", method: "cash", amount: s.ship, person: "Shipper", note: `Chi hộ phí ship ${o.code}`, orderId: o.id });
   }
   const cashCode = "PT" + Date.now().toString().slice(-6);
   if (newPay === "cash") {
-    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "cash", amount: s.revenue, person: o.customerName, note: `Bán hàng ${o.code}`, orderId: o.id });
+    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: entryDate, time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "cash", amount: s.revenue, person: o.customerName, note: `Bán hàng ${o.code}`, orderId: o.id });
   } else if (newPay === "transfer") {
-    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "transfer", amount: s.revenue, person: o.customerName, note: `Bán hàng ${o.code} (Chuyển khoản)`, orderId: o.id });
+    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: entryDate, time: new Date().toISOString(), type: "in", category: "Bán hàng", method: "transfer", amount: s.revenue, person: o.customerName, note: `Bán hàng ${o.code} (Chuyển khoản)`, orderId: o.id });
   } else if (newPay === "cod") {
     // Đổi sang COD: shipper trả tiền hàng bằng tiền mặt (vào két) hay chuyển
     // khoản (vào ngân hàng) thì ghi đúng chỗ đó.
     const cm = codMethod === "transfer" ? "transfer" : "cash";
     o.codMethod = cm;
-    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng", method: cm, amount: s.goods, person: o.customerName, note: `Bán hàng ${o.code} (COD${cm === "transfer" ? " - Chuyển khoản" : ""})`, orderId: o.id });
+    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: entryDate, time: new Date().toISOString(), type: "in", category: "Bán hàng", method: cm, amount: s.goods, person: o.customerName, note: `Bán hàng ${o.code} (COD${cm === "transfer" ? " - Chuyển khoản" : ""})`, orderId: o.id });
   } else if (newPay === "debt") {
-    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: todayStr(), time: new Date().toISOString(), type: "in", category: "Bán hàng ghi nợ", method: "debt", amount: s.revenue, person: o.customerName, note: `Bán hàng ${o.code} (Ghi nợ)`, orderId: o.id });
+    await DB.put("cashEntries", { id: DB.uid("pt"), code: cashCode, date: entryDate, time: new Date().toISOString(), type: "in", category: "Bán hàng ghi nợ", method: "debt", amount: s.revenue, person: o.customerName, note: `Bán hàng ${o.code} (Ghi nợ)`, orderId: o.id });
   }
   o.payment = newPay;
   if (newPay !== "cod") o.codMethod = null;
@@ -3347,6 +3466,7 @@ async function changeOrderPayment(o, newPay, codMethod) {
   DB.logActivity(`Đổi thanh toán hóa đơn ${o.code}: ${oldLabel} → ${payLabelOrder(o)}`, s.revenue, "💳");
 }
 async function returnOrder(o) {
+  if (!isAdminUser()) { notify("Chỉ quản trị viên mới được hủy / trả hàng."); return; }
   await reverseOrderEffects(o);
   o.status = "returned";
   await DB.put("orders", o);
@@ -3374,7 +3494,7 @@ function preOrdersAll() {
   return list;
 }
 function preOrderTotal(o) {
-  return (o.items || []).reduce((s, it) => s + (Number(it.price) || 0) * (Number(it.qty) || 0), 0);
+  return (o.items || []).reduce((s, it) => s + Math.round((Number(it.price) || 0) * (Number(it.qty) || 0)), 0);
 }
 function preStatusBadge(s) {
   return s === "đã giao" ? `<span class="badge badge-green">Đã giao</span>`
@@ -3399,7 +3519,7 @@ function preOrderRowHTML(o) {
   return `<tr>
     <td><b>${esc(o.customerName)}</b>${o.phone ? `<br><span class="muted">${esc(o.phone)}</span>` : ""}</td>
     <td><span class="pre-date-full">${o.deliveryDate ? dLabel(o.deliveryDate) : "—"}${o.deliveryTime ? ` ${esc(o.deliveryTime)}` : ""}</span><span class="pre-date-short">${o.deliveryDate ? dLabel(o.deliveryDate) : "—"}</span>${preDueBadge(o)}</td>
-    <td>${esc(itemsTxt) || "—"}</td>
+    <td>${itemsTxt || "—"}</td>
     <td class="num po-money">${fmt(total)}đ</td>
     <td class="num po-money">${fmt(dep)}đ</td>
     <td class="num po-money">${fmt(Math.max(0, total - dep))}đ</td>
@@ -3471,7 +3591,7 @@ function renderPreDayDetail() {
 function openPreOrderView(o) {
   const total = preOrderTotal(o);
   const dep = Number(o.deposit) || 0;
-  openModal(`<h3>Đơn đặt hàng — ${esc(o.customerName)}</h3>
+  const card = openModal(`<h3>Đơn đặt hàng — ${esc(o.customerName)}</h3>
     <p class="muted" style="margin:6px 0 0">Giao ngày ${o.deliveryDate ? dLabel(o.deliveryDate) : "—"}${o.deliveryTime ? " lúc " + esc(o.deliveryTime) : ""} · ${preStatusBadge(o.status)}</p>
     <table class="tbl tbl-fit" style="margin-top:10px">
       <thead><tr><th>Món hàng</th><th class="num">Số lượng</th><th class="num">Đơn giá</th><th class="num">Thành tiền</th></tr></thead>
@@ -3645,6 +3765,8 @@ $("#view-preOrders").addEventListener("click", async (e) => {
 // nhân viên vẫn đánh dấu giao được trên điện thoại. Trả về true khi đã
 // làm xong (modal đóng), false khi Sếp/nhân viên bấm hủy xác nhận.
 async function preOrderDo(act, o) {
+  if (!Auth.can("orders")) { notify("Tài khoản này không có quyền thao tác đơn đặt hàng."); return false; }
+  if (act === "del" && !isAdminUser()) { notify("Chỉ quản trị viên mới được xóa đơn đặt hàng."); return false; }
   if (act === "done") {
     if (await confirmBox("Xác nhận đã giao", `Đơn đặt hàng của ${o.customerName} (giao ${dLabel(o.deliveryDate)}) đã giao xong cho khách?`, "Đã giao", "btn-primary")) {
       o.status = "đã giao";
@@ -3713,9 +3835,8 @@ const PRE_REMIND_RING_MS = 5000;
 const PRE_REMIND_SNOOZE_MS = 10000;
 let preRemindQueue = []; // [{id, kind}] — đang chờ nhắc
 let preRemindCurrent = null; // {id, kind} đang hiện banner + kêu chuông
-let preRemindSnoozeItem = null; // {id, kind} đang trong 10 giây chờ nhắc lại
+const preRemindSnoozes = new Map(); // key "id|kind" -> {item, timer}, tách snooze riêng từng đơn
 let preRemindRingTimer = null; // hẹn tắt chuông sau 5 giây
-let preRemindSnoozeTimer = null; // hẹn nhắc lại sau 10 giây
 let preRemindBellTimer = null; // lặp tiếng chuông trong 5 giây kêu
 let preRemindTimer = null; // quét định kỳ mỗi 1 phút
 let preRemindUnsub = null; // nghe preOrders thay đổi từ máy khác
@@ -3740,7 +3861,7 @@ function preCheckReminders() {
     const kind = preRemindKind(o, now);
     if (!kind) continue;
     if (preRemindCurrent && preRemindCurrent.id === o.id && preRemindCurrent.kind === kind) continue;
-    if (preRemindSnoozeItem && preRemindSnoozeItem.id === o.id && preRemindSnoozeItem.kind === kind) continue;
+    if (preRemindSnoozes.has(o.id + "|" + kind)) continue;
     if (preRemindQueue.some((q) => q.id === o.id && q.kind === kind)) continue;
     preRemindQueue.push({ id: o.id, kind });
   }
@@ -3783,7 +3904,7 @@ function preShowNextReminder() {
   $("#preRemindBanner").hidden = false;
   preStartRinging();
 }
-// Ẩn banner. snooze=true (hết 5 giây chưa ai xác nhận): nhắc lại sau 10 giây.
+// Ẩn banner. snooze=true (hết 5 giây chưa ai xác nhận): nhắc lại sau 10 giây (tách timer theo từng đơn).
 function preHideReminder(snooze) {
   preStopRinging();
   const b = $("#preRemindBanner");
@@ -3792,22 +3913,24 @@ function preHideReminder(snooze) {
   preRemindCurrent = null;
   if (!cur) { preShowNextReminder(); return; }
   if (snooze) {
-    preRemindSnoozeItem = cur;
-    clearTimeout(preRemindSnoozeTimer);
-    preRemindSnoozeTimer = setTimeout(() => {
-      preRemindSnoozeItem = null;
+    const key = cur.id + "|" + cur.kind;
+    if (preRemindSnoozes.has(key)) clearTimeout(preRemindSnoozes.get(key).timer);
+    const timer = setTimeout(() => {
+      preRemindSnoozes.delete(key);
       preRemindQueue.unshift(cur);
       preShowNextReminder();
     }, PRE_REMIND_SNOOZE_MS);
+    preRemindSnoozes.set(key, { item: cur, timer });
   }
+  preShowNextReminder();
 }
 // Nút "Đã xác nhận": lưu vào chính đơn đó — dừng nhắc trên mọi máy.
 async function preConfirmReminder() {
   const cur = preRemindCurrent;
   if (!cur) return;
   preStopRinging();
-  clearTimeout(preRemindSnoozeTimer);
-  preRemindSnoozeItem = null;
+  const key = cur.id + "|" + cur.kind;
+  if (preRemindSnoozes.has(key)) { clearTimeout(preRemindSnoozes.get(key).timer); preRemindSnoozes.delete(key); }
   const b = $("#preRemindBanner");
   if (b) b.hidden = true;
   preRemindCurrent = null;
@@ -3824,7 +3947,9 @@ $("#preRemindConfirm").addEventListener("click", preConfirmReminder);
 // Đơn vừa giao/hủy/xóa thì thôi nhắc nó nữa (kể cả khi đang kêu).
 function preDropReminderFor(id) {
   preRemindQueue = preRemindQueue.filter((q) => q.id !== id);
-  if (preRemindSnoozeItem && preRemindSnoozeItem.id === id) { clearTimeout(preRemindSnoozeTimer); preRemindSnoozeItem = null; }
+  for (const [k, v] of [...preRemindSnoozes.entries()]) {
+    if (v.item.id === id) { clearTimeout(v.timer); preRemindSnoozes.delete(k); }
+  }
   if (preRemindCurrent && preRemindCurrent.id === id) {
     preStopRinging();
     const b = $("#preRemindBanner");
@@ -3898,7 +4023,8 @@ function chatBotAvatar() { return String(((DB.get().settings || {}).aiBot || {})
 function chatBotLabel() {
   const av = chatBotAvatar();
   const name = esc(chatBotName());
-  if (av && av.startsWith("data:")) return `<img class="chat-avatar" src="${av}" alt="">${name}`;
+  const safeAv = safeImgUrl(av);
+  if (safeAv) return `<img class="chat-avatar" src="${esc(safeAv)}" alt="">${name}`;
   if (av) { const p = chatBotAvatarPreset(av); return `<span class="chat-avatar">${p.svg}</span>${name}`; }
   return `<span class="chat-avatar">${CHAT_BOT_AVATARS[0].svg}</span>${name}`;
 }
@@ -4000,7 +4126,7 @@ function chatRenderText(m, meId) {
     const x = byName[name.toLowerCase()];
     if (!x) return whole;
     const cls = x.id === meId ? "chat-mention me" : "chat-mention";
-    return `<span class="${cls}">@${esc(name)}</span>`;
+    return `<span class="${cls}">@${name}</span>`;
   });
 }
 let chatMentionSel = 0;
@@ -4070,11 +4196,13 @@ async function sendChatMessage(text) {
   if (currentView === "chat") renderChat();
 }
 // Collection chatMessages tải lúc đăng nhập qua COLS nên phải giữ gọn:
-// vượt 200 tin thì xóa tin cũ nhất (chỉ khi có tin mới gửi tới).
+// vượt 200 tin thì xóa hết các tin cũ nhất vượt ngưỡng (chỉ khi có tin mới gửi tới).
 function chatPruneOld() {
-  const list = chatMessagesAll();
-  if (list.length < CHAT_LIMIT) return;
-  list.slice(0, list.length - CHAT_LIMIT + 1).forEach((m) => DB.remove("chatMessages", m.id).catch(() => {}));
+  const all = (DB.get().chatMessages || []).slice().sort((a, b) =>
+    String(a.createdAt || "").localeCompare(String(b.createdAt || "")) || String(a.id || "").localeCompare(String(b.id || ""))
+  );
+  if (all.length <= CHAT_LIMIT) return;
+  all.slice(0, all.length - CHAT_LIMIT).forEach((m) => DB.remove("chatMessages", m.id).catch(() => {}));
 }
 $("#chatForm").addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -4121,7 +4249,11 @@ function startChatListener() {
 // Bot đã đăng loại tin này hôm nay chưa (quét danh sách tin đã tải — để máy
 // khác vừa đăng xong thì máy này không đăng trùng trong vài giây sau đó).
 function chatBotAlreadyPosted(botKind, today) {
-  return (DB.get().chatMessages || []).some((m) => m.kind === "bot" && m.botKind === botKind && (m.botDate || String(m.createdAt || "").slice(0, 10)) === today);
+  return (DB.get().chatMessages || []).some((m) => {
+    if (m.kind !== "bot" || m.botKind !== botKind) return false;
+    const msgDate = m.botDate || (m.createdAt ? dstr(new Date(m.createdAt)) : "");
+    return msgDate === today;
+  });
 }
 async function chatPostBot(botKind, text) {
   const msg = { id: DB.uid("cm"), senderId: CHAT_BOT_ID, senderName: chatBotName(), senderRole: CHAT_BOT_ROLE, text, createdAt: new Date().toISOString(), kind: "bot", botKind, botDate: DB.todayStr() };
@@ -4217,12 +4349,35 @@ let chatAiSince = ""; // chỉ trả lời tin nhắn gửi sau lúc mở app
 let chatAiAttempted = new Set(); // id tin đã xử lý trong phiên (tránh gọi lại)
 let chatAiBusy = false;
 let chatAiWired = false;
+let chatAiKeysCache = {}; // API key AI đọc từ document riêng aiSecrets/keys (chỉ Quản trị mới đọc được)
+async function chatAiLoadSecrets() {
+  if (!isAdminUser()) { chatAiKeysCache = {}; return; }
+  const keys = await DB.getAiKeys();
+  const legacy = ((DB.get().settings || {}).aiBot || {}).keys;
+  // Di chuyển tự động key cũ nằm trong settings.aiBot.keys sang aiSecrets/keys
+  // rồi dọn sạch khỏi settings để nhân viên không đọc được key nữa.
+  if (!Object.keys(keys).length && legacy && Object.keys(legacy).some((k) => String(legacy[k] || "").trim())) {
+    chatAiKeysCache = { ...legacy };
+    try {
+      await DB.saveAiKeys(chatAiKeysCache);
+      const s = DB.get().settings || {};
+      if (s.aiBot && s.aiBot.keys) {
+        const cleanBot = { ...s.aiBot };
+        delete cleanBot.keys;
+        s.aiBot = cleanBot;
+        await DB.put("settings", s);
+      }
+    } catch (e) { console.warn("Di chuyển AI keys sang aiSecrets chưa được:", e); }
+    return;
+  }
+  chatAiKeysCache = { ...keys };
+}
 function chatAiConfig() {
   const s = (DB.get().settings || {}).aiBot || {};
   return {
     provider: CHAT_AI_PROVIDERS[s.provider] ? s.provider : "gemini",
     enabled: true, // trả lời khi được @ là mặc định (v174-dev); giữ trường để dữ liệu cũ vẫn đọc được
-    keys: s.keys || {},
+    keys: isAdminUser() ? { ...chatAiKeysCache } : {},
     models: s.models || {},
     botName: String(s.botName || ""),
     botAvatar: String(s.botAvatar || ""),
@@ -4234,8 +4389,14 @@ function chatAiConfig() {
 }
 function chatAiKey(cfg) { return String(((cfg.keys || {})[cfg.provider]) || "").trim(); }
 async function chatAiSaveConfig(cfg) {
+  if (!isAdminUser()) { notify("Chỉ quản trị viên mới được lưu cài đặt AI."); return; }
+  const { keys, ...publicCfg } = cfg || {};
+  if (keys && typeof keys === "object") {
+    await DB.saveAiKeys(keys);
+    chatAiKeysCache = { ...keys };
+  }
   const s = DB.get().settings || {};
-  s.aiBot = cfg;
+  s.aiBot = publicCfg;
   await DB.put("settings", s);
 }
 // Tìm món/khách được nhắc tới trong câu hỏi: khớp các từ dài (≥3 ký tự)
@@ -4265,32 +4426,37 @@ function chatAiLookup(question, items, getName, limit) {
 function chatAiContext(question) {
   const db = DB.get();
   const today = DB.todayStr();
-  const done = (db.orders || []).filter((o) => o.date === today && o.status === "completed");
-  let revenue = 0;
-  const sold = {};
-  for (const o of done) {
-    revenue += (orderStats(o).goods || 0);
-    for (const it of (o.items || [])) sold[it.name || ""] = (sold[it.name || ""] || 0) + (Number(it.qty) || 0);
+  const canOrders = Auth.can("orders") || Auth.can("dashboard");
+  const canCustomers = Auth.can("customers");
+  const lines = [];
+  if (canOrders) {
+    const done = (db.orders || []).filter((o) => o.date === today && o.status === "completed");
+    let revenue = 0;
+    const sold = {};
+    for (const o of done) {
+      revenue += (orderStats(o).goods || 0);
+      for (const it of (o.items || [])) sold[it.name || ""] = (sold[it.name || ""] || 0) + (Number(it.qty) || 0);
+    }
+    const top = Object.entries(sold).filter(([n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const due = preOrdersAll().filter((o) => o.status === "chưa giao" && o.deliveryDate === today);
+    const pendingOnline = (db.onlineOrders || []).filter((o) => o.status === "chờ xác nhận").length;
+    lines.push(`Hôm nay (${today}): đã bán ${done.length} đơn tại quầy, doanh thu tiền hàng ${fmt(revenue)}đ.`);
+    if (top.length) lines.push(`Bán chạy hôm nay: ${top.map(([n, q]) => `${n} × ${DB.roundQty(q)}`).join(", ")}.`);
+    lines.push(`Đơn đặt trước giao hôm nay chưa giao: ${due.length} đơn${due.length ? " — " + due.map((o) => `${o.customerName || "?"}${o.phone ? " (" + o.phone + ")" : ""}: ${(o.items || []).map((it) => `${it.name} × ${DB.roundQty(it.qty)}`).join(", ")}`).join("; ") : ""}.`);
+    lines.push(`Đơn online đang chờ xác nhận: ${pendingOnline} đơn.`);
   }
-  const top = Object.entries(sold).filter(([n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  const due = preOrdersAll().filter((o) => o.status === "chưa giao" && o.deliveryDate === today);
   const exp = expiringProducts().slice(0, 5);
-  const pendingOnline = (db.onlineOrders || []).filter((o) => o.status === "chờ xác nhận").length;
   const low = (db.products || []).filter((p) => !p.isBundle && (p.stock || 0) > 0 && (p.stock || 0) <= 5).sort((a, b) => (a.stock || 0) - (b.stock || 0)).slice(0, 5);
-  const lines = [
-    `Hôm nay (${today}): đã bán ${done.length} đơn tại quầy, doanh thu tiền hàng ${fmt(revenue)}đ.`,
-    top.length ? `Bán chạy hôm nay: ${top.map(([n, q]) => `${n} × ${DB.roundQty(q)}`).join(", ")}.` : "",
-    `Đơn đặt trước giao hôm nay chưa giao: ${due.length} đơn${due.length ? " — " + due.map((o) => `${o.customerName || "?"}${o.phone ? " (" + o.phone + ")" : ""}: ${(o.items || []).map((it) => `${it.name} × ${DB.roundQty(it.qty)}`).join(", ")}`).join("; ") : ""}.`,
-    `Đơn online đang chờ xác nhận: ${pendingOnline} đơn.`,
-    exp.length ? `Hàng sắp hết hạn (≤30 ngày): ${exp.map((p) => `${p.name} (còn ${p.daysLeft} ngày)`).join(", ")}.` : "Không có hàng sắp hết hạn trong 30 ngày tới.",
-    low.length ? `Hàng tồn thấp (≤5): ${low.map((p) => `${p.name} (còn ${DB.roundQty(p.stock)} ${p.unit || ""})`).join(", ")}.` : "",
-  ].filter(Boolean);
+  lines.push(exp.length ? `Hàng sắp hết hạn (≤30 ngày): ${exp.map((p) => `${p.name} (còn ${p.daysLeft} ngày)`).join(", ")}.` : "Không có hàng sắp hết hạn trong 30 ngày tới.");
+  if (low.length) lines.push(`Hàng tồn thấp (≤5): ${low.map((p) => `${p.name} (còn ${DB.roundQty(p.stock)} ${p.unit || ""})`).join(", ")}.`);
   const q = String(question || "");
   if (q.trim()) {
     const prodHits = chatAiLookup(q, (db.products || []).filter((p) => p && p.name && !p.isBundle), (p) => p.name, 3);
     if (prodHits.length) lines.push(`Tra cứu món: ${prodHits.map((p) => `${p.name} — tồn ${DB.roundQty(p.stock)} ${p.unit || ""}, giá bán ${fmt(p.price)}đ${p.expiryDate ? ", HSD " + dLabel(p.expiryDate) : ""}`).join("; ")}.`);
-    const custHits = chatAiLookup(q, (db.customers || []).filter((c) => c && c.name), (c) => c.name + " " + (c.phone || ""), 2);
-    if (custHits.length) lines.push(`Tra cứu khách: ${custHits.map((c) => `${c.name}${c.phone ? " (" + c.phone + ")" : ""} — công nợ ${fmt(c.debt || 0)}đ`).join("; ")}.`);
+    if (canCustomers) {
+      const custHits = chatAiLookup(q, (db.customers || []).filter((c) => c && c.name), (c) => c.name + " " + (c.phone || ""), 2);
+      if (custHits.length) lines.push(`Tra cứu khách: ${custHits.map((c) => `${c.name}${c.phone ? " (" + c.phone + ")" : ""} — công nợ ${fmt(c.debt || 0)}đ`).join("; ")}.`);
+    }
   }
   return lines.join("\n");
 }
@@ -4344,12 +4510,15 @@ async function chatPostAiReply(target, text) {
   await DB.put("chatMessages", msg);
 }
 async function chatAiMaybeReply(list) {
-  if (!DB.isFirebase() || chatAiBusy) return;
+  if (!DB.isFirebase() || chatAiBusy || !isAdminUser()) return;
+  const me = Auth.me();
+  if (!me) return;
   const cfg = chatAiConfig();
   if (!chatAiKey(cfg)) return; // trả lời khi được @ là mặc định — chỉ cần có key (v174-dev)
   const sorted = (list || []).slice().sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+  // Chỉ máy của người vừa gửi tin nhắn mới gọi API AI để tránh N máy đang mở cùng gọi trùng (tốn phí/quota).
   const target = sorted.find((m) =>
-    m.kind === "user" && String(m.createdAt || "") > chatAiSince &&
+    m.kind === "user" && m.senderId === me.id && String(m.createdAt || "") > chatAiSince &&
     chatAiBotMentioned(m) && !chatAiAttempted.has(m.id) &&
     !sorted.some((x) => x.kind === "bot" && x.replyTo === m.id));
   if (!target) return;
@@ -4411,17 +4580,19 @@ function chatAiInit() {
   if (chatAiWired) return;
   const box = $("#chatAiBox");
   if (!box) return;
-  chatAiWired = true;
   chatAiApplyVisibility();
   if (!isAdminUser()) return;
+  chatAiWired = true;
   $("#chatAiProvider").addEventListener("change", () => chatAiLoadProvider());
   $("#chatAiShowKey").addEventListener("click", () => {
+    if (!isAdminUser()) return;
     const inp = $("#chatAiKey");
     const show = inp.type === "password";
     inp.type = show ? "text" : "password";
     $("#chatAiShowKey").textContent = show ? "Ẩn" : "Hiện";
   });
   $("#chatAiSave").addEventListener("click", async () => {
+    if (!isAdminUser()) { notify("Chỉ quản trị viên mới được lưu cài đặt AI."); return; }
     const cfg = chatAiConfig();
     cfg.provider = $("#chatAiProvider").value;
     cfg.enabled = true; // trả lời khi được @ là mặc định (v174-dev)
@@ -4440,7 +4611,7 @@ function chatAiInit() {
     chatAiAvatarPending = undefined;
     chatAiRefreshStatus();
   });
-  chatAiRefresh();
+  chatAiLoadSecrets().then(() => chatAiRefresh());
 }
 function chatAiLoadProvider() {
   const cfg = chatAiConfig();
@@ -4536,6 +4707,11 @@ $("#noteList").addEventListener("click", async (e) => {
   if (!btn) return;
   const n = (DB.get().notes || []).find((x) => x.id === btn.dataset.id);
   if (!n) return;
+  const me = Auth.me();
+  if (!me || (!isAdminUser() && n.createdBy !== me.id)) {
+    notify("Chỉ người ghi hoặc Quản trị viên mới được xóa ghi chép này.");
+    return;
+  }
   if (!(await confirmBox("Xóa ghi chép", "Xóa ghi chép này?"))) return;
   try { await DB.remove("notes", n.id); } catch (err) { notify("Xóa ghi chép chưa được. Kiểm tra mạng rồi thử lại."); return; }
   renderNotes();
@@ -4619,6 +4795,7 @@ $("#customerTable").addEventListener("click", async (e) => {
   }
   const btn = e.target.closest("[data-act]");
   if (!btn) return;
+  if (!Auth.can("customers")) { notify("Tài khoản này không có quyền quản lý khách hàng."); return; }
   const c = DB.get().customers.find((x) => x.id === btn.dataset.id);
   if (!c) return;
   if (btn.dataset.act === "edit") openCustomerForm(c);
@@ -4643,6 +4820,7 @@ $("#customerTable").addEventListener("click", async (e) => {
     return;
   }
   if (btn.dataset.act === "del") {
+    if (!isAdminUser()) { notify("Chỉ quản trị viên mới được xóa khách hàng."); return; }
     if ((c.debt || 0) > 0 && !(await confirmBox("Khách còn nợ", `${c.name} đang nợ ${fmt(c.debt)}đ. Xóa khách sẽ mất luôn khoản nợ này. Vẫn xóa?`))) return;
     if ((c.debt || 0) <= 0 && !(await confirmBox("Xóa khách hàng", `Xóa "${c.name}"?`))) return;
     await DB.remove("customers", c.id); customerSel.delete(c.id); renderCustomers();
@@ -4656,6 +4834,7 @@ $("#checkAllCustomers").addEventListener("change", (e) => {
   renderCustomers();
 });
 $("#bulkDeleteCustomers").addEventListener("click", async () => {
+  if (!isAdminUser()) { notify("Chỉ quản trị viên mới được xóa khách hàng."); return; }
   if (!customerSel.size) return;
   if (await confirmBox("Xóa khách hàng", `Xóa ${customerSel.size} khách hàng đã chọn? Các khoản nợ của họ cũng sẽ bị xóa theo.`)) {
     for (const id of [...customerSel]) await DB.remove("customers", id);
@@ -4663,6 +4842,7 @@ $("#bulkDeleteCustomers").addEventListener("click", async () => {
   }
 });
 function openCustomerForm(c) {
+  if (!Auth.can("customers")) { notify("Tài khoản này không có quyền quản lý khách hàng."); return; }
   const card = openModal(`<h3>${c ? "Sửa khách hàng" : "Thêm khách hàng mới"}</h3>
     <form id="customerForm">
       <label>Tên khách hàng<input name="name" type="text" required value="${esc(c?.name || "")}"></label>
@@ -4696,7 +4876,7 @@ function openCustomerForm(c) {
     if (dup && dup.id !== c?.id) { showPhoneDup(); notify("Số điện thoại này đã có khách hàng. Mở khách đã lưu để sửa thay vì tạo mới."); return; }
     const item = {
       id: c?.id || DB.uid("kh"),
-      code: (fd.get("code") || "").trim() || ("KH" + String(1000000 + db.customers.length + 1)),
+      code: (fd.get("code") || "").trim() || nextCustomerCode(db),
       name: fd.get("name").trim(), phone: fd.get("phone").trim(),
       address: fd.get("address").trim(), note: fd.get("note").trim(),
       debt: c?.debt || 0, totalBought: c?.totalBought || 0,
@@ -4707,6 +4887,7 @@ function openCustomerForm(c) {
 }
 $("#addCustomerBtn").addEventListener("click", () => openCustomerForm(null));
 function openDebtPayment(c) {
+  if (!Auth.can("customers")) { notify("Tài khoản này không có quyền thu nợ khách hàng."); return; }
   const card = openModal(`<h3>Phiếu thu trả nợ — ${esc(c.name)}</h3>
     <p class="muted">Công nợ hiện tại: <b style="color:var(--red)">${fmt(c.debt || 0)}đ</b></p>
     <form id="debtForm">
@@ -4725,16 +4906,40 @@ function openDebtPayment(c) {
     </form>`);
   $("#dbCancel", card).onclick = () => closeModal();
   card.querySelector('[name="amount"]').addEventListener("input", (e) => fmtMoneyField(e.target));
+  let debtSaving = false;
   $("#debtForm", card).onsubmit = async (e) => {
     e.preventDefault();
+    if (debtSaving) return;
     const fd = new FormData(e.target);
     const amount = readMoneyField(card.querySelector('[name="amount"]'));
-    if (amount <= 0 || amount > (c.debt || 0)) { notify("Số tiền trả không hợp lệ."); return; }
-    c.debt = (c.debt || 0) - amount;
-    await DB.put("customers", c);
-    await DB.put("cashEntries", { id: DB.uid("pt"), code: "PT" + Date.now().toString().slice(-6), date: fd.get("date") || todayStr(), time: new Date().toISOString(), type: "in", category: "Khách trả nợ", method: fd.get("method") || "cash", amount, person: c.name, note: fd.get("note") || `Thu nợ ${c.code}`, customerId: c.id });
-    DB.logActivity(`${c.name} trả nợ`, amount, "💵");
-    closeModal(); renderCustomers();
+    if (amount <= 0) { notify("Số tiền trả không hợp lệ."); return; }
+    debtSaving = true;
+    const saveBtn = card.querySelector('#debtForm button[type="submit"]');
+    const cancelBtn = $("#dbCancel", card);
+    const oldText = saveBtn ? saveBtn.textContent : "";
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Đang lưu…"; }
+    if (cancelBtn) cancelBtn.disabled = true;
+    try {
+      // Tải lại dữ liệu mới nhất trước khi kiểm tra & trừ nợ để tránh lệch khi nhiều máy thao tác.
+      try { await DB.reload(); } catch (_) { /* dùng cache nếu mất mạng */ }
+      const freshC = DB.get().customers.find((x) => x.id === c.id) || c;
+      if (amount > (freshC.debt || 0)) {
+        notify(`Số tiền trả (${fmt(amount)}đ) lớn hơn công nợ hiện tại (${fmt(freshC.debt || 0)}đ).`);
+        return;
+      }
+      freshC.debt = (freshC.debt || 0) - amount;
+      await DB.put("customers", freshC);
+      await DB.put("cashEntries", { id: DB.uid("pt"), code: "PT" + Date.now().toString().slice(-6), date: fd.get("date") || todayStr(), time: new Date().toISOString(), type: "in", category: "Khách trả nợ", method: fd.get("method") || "cash", amount, appliedDebt: amount, person: freshC.name, note: fd.get("note") || `Thu nợ ${freshC.code}`, customerId: freshC.id });
+      DB.logActivity(`${freshC.name} trả nợ`, amount, "💵");
+      closeModal(); renderCustomers();
+    } catch (err) {
+      console.error("Tạo phiếu thu nợ thất bại:", err);
+      notify(`Lưu phiếu thu chưa xong (${(err && err.message) || "lỗi không rõ"}). Kiểm tra mạng rồi thử lại.`);
+    } finally {
+      debtSaving = false;
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = oldText; }
+      if (cancelBtn) cancelBtn.disabled = false;
+    }
   };
 }
 // Tải file mẫu nhập khách hàng (lưu base64 trong js/template.js như file mẫu hàng hóa).
@@ -4882,12 +5087,15 @@ function renderEmployees() {
 $("#employeeList").addEventListener("click", async (e) => {
   const btn = e.target.closest("[data-act]");
   if (!btn) return;
+  if (!isAdminUser()) { notify("Chỉ quản trị viên mới được cài đặt tài khoản nhân viên."); return; }
   const emp = DB.get().employees.find((x) => x.id === btn.dataset.id);
   if (!emp) return;
   if (btn.dataset.act === "edit") openEmployeeForm(emp);
   if (btn.dataset.act === "pass") openChangePassword(emp);
   if (btn.dataset.act === "del") {
-    if (!isAdminUser()) { notify("Chỉ quản trị viên mới được xóa nhân viên."); return; }
+    const me = Auth.me();
+    if (emp.username === "admin") { notify("Không thể xóa tài khoản quản trị mặc định (admin)."); return; }
+    if (me && emp.id === me.id) { notify("Không thể tự xóa tài khoản đang đăng nhập."); return; }
     if (await confirmBox("Xóa nhân viên", `Xóa nhân viên "${emp.name}" (${emp.username})?`)) {
       await DB.remove("employees", emp.id); renderEmployees();
     }
@@ -4950,9 +5158,11 @@ function openEmployeeForm(emp) {
     const fd = new FormData(e.target);
     // Vai trò để trống thì không tạo/sửa được — admin phải chọn vai trò trước.
     if (!fd.get("role")) { notify("Chưa chọn vai trò."); return; }
-    // Quyền "Quản lý Nhân viên" là của riêng admin — không lưu cho nhân viên.
-    let permissions = $$('input[name="perm"]:checked', card).map((cb) => cb.value);
-    if (fd.get("role") !== "Quản trị") permissions = permissions.filter((k) => k !== "employees");
+    // Quyền "Quản lý Nhân viên" là của riêng admin: tài khoản Quản trị luôn
+    // giữ đủ toàn bộ quyền trong preset; nhân viên thì loại bỏ "employees".
+    let permissions = fd.get("role") === "Quản trị"
+      ? Auth.ROLE_PRESETS["Quản trị"].slice()
+      : $$('input[name="perm"]:checked', card).map((cb) => cb.value).filter((k) => k !== "employees");
     if (emp) {
       emp.name = fd.get("name").trim();
       emp.role = fd.get("role");
@@ -5023,15 +5233,17 @@ function entryMethod(x) {
   if (!x.method && x.category === "Thu tiền khách trả") return "transfer";
   return x.method || "cash";
 }
+// Các loại phiếu thu/chi tay được tính vào quỹ tiền mặt (dùng chung cho cashBeforeAmount và renderCashbook).
+const CASHBOOK_IN_CATS = ["Khách trả nợ", "Thu tiền khách trả", "Thu khác"];
+const CASHBOOK_OUT_CATS = ["Mua vật dụng", "Giao ca", "Chi khác", "Chi hộ phí ship"];
 function cashBeforeAmount(orders, cashEntries, date, resetDate) {
   const afterReset = (d) => !resetDate || d >= resetDate;
   const fromOrders = orders.filter((o) => o.date < date && afterReset(o.date) && o.status === "completed" && (o.payment === "cash" || o.payment === "cod")).reduce((s, o) => s + cashInOf(o), 0);
-  // Phiếu "Hoàn tiền trả hàng" cũng loại khỏi đây (v118 bản chính): đơn
-  // đã trả thì trạng thái không còn "completed" nên tiền bán đã bị loại
-  // khỏi fromOrders; trừ thêm phiếu hoàn nữa là tính 2 lần, két âm oan
-  // từ hôm sau (đơn HD261205016, trả tối 06/12, két âm sáng 07/12).
-  // Phiếu vẫn hiện trong Sổ quỹ làm chứng từ, chỉ không trừ vào quỹ nữa.
-  const fromEntries = cashEntries.filter((x) => x.date < date && afterReset(x.date) && x.category !== "Bán hàng" && x.category !== "Bán hàng ghi nợ" && x.category !== "Hoàn tiền trả hàng" && entryMethod(x) === "cash").reduce((s, x) => s + (x.type === "in" ? x.amount : -x.amount), 0);
+  // Đồng bộ tập category với renderCashbook để quỹ cuối ngày hôm trước luôn khớp quỹ đầu ngày hôm sau.
+  const fromEntries = cashEntries.filter((x) =>
+    x.date < date && afterReset(x.date) && entryMethod(x) === "cash" &&
+    ((x.type === "in" && CASHBOOK_IN_CATS.includes(x.category)) || (x.type === "out" && CASHBOOK_OUT_CATS.includes(x.category)))
+  ).reduce((s, x) => s + (x.type === "in" ? x.amount : -x.amount), 0);
   return fromOrders + fromEntries;
 }
 function renderCashbook() {
@@ -5041,12 +5253,9 @@ function renderCashbook() {
   const entries = db.cashEntries.filter((x) => x.date === date);
   const isCash = (x) => entryMethod(x) === "cash";
   const isTransfer = (x) => entryMethod(x) === "transfer";
-  // Phiếu "Thu khác" ghi chú "Quỹ đầu ngày" là quỹ mở đầu — chỉ nhập 1 lần
-  // duy nhất; cuối ngày giao tiền cho quản lý xong, số thừa trong két sẽ
-  // tự thành quỹ đầu ngày của hôm sau. (normHeader lược luôn chữ "đ" nên
-  // phải đổi "đ" thành "d" trước khi chuẩn hóa.)
+  // Phiếu "Thu khác" ghi chú "Quỹ đầu ngày" là quỹ mở đầu — chỉ tính phiếu tiền mặt để khớp quỹ két ngày hôm sau.
   const normNote = (s) => normHeader(String(s || "").replace(/đ/gi, "d"));
-  const isOpeningVoucher = (x) => x.type === "in" && x.category === "Thu khác" && normNote(x.note).includes("quydaungay");
+  const isOpeningVoucher = (x) => isCash(x) && x.type === "in" && x.category === "Thu khác" && normNote(x.note).includes("quydaungay");
   const openingToday = entries.filter(isOpeningVoucher).reduce((s, x) => s + x.amount, 0);
   // Quỹ đầu ngày = phiếu quỹ nhập trong ngày + tiền mặt ròng của các ngày
   // trước (chỉ tính từ ngày bắt đầu lại Sổ quỹ nếu đã đặt).
@@ -5099,8 +5308,14 @@ function renderCashbook() {
     ? (thuRows ? `<tr><td colspan="3" style="font-weight:700;background:#f8fafc">Thu vào</td></tr>` + thuRows : "")
     + (chiRows ? `<tr><td colspan="3" style="font-weight:700;background:#f8fafc">Chi ra</td></tr>` + chiRows : "")
     : `<tr><td colspan="3" class="muted" style="text-align:center;padding:16px">Chưa có thu / chi trong ngày này.</td></tr>`;
-  const methodLabel = (x) => x.method === "transfer" ? "Chuyển khoản" : x.method === "debt" ? "Ghi nợ"
-    : (x.category === "Bán hàng" && (x.note || "").includes("Chuyển khoản") ? "Chuyển khoản" : x.category === "Bán hàng ghi nợ" ? "Ghi nợ" : "Tiền mặt");
+  const methodLabel = (x) => {
+    const m = entryMethod(x);
+    if (m === "transfer") return "Chuyển khoản";
+    if (m === "debt") return "Ghi nợ";
+    if (x.category === "Bán hàng" && (x.note || "").includes("Chuyển khoản")) return "Chuyển khoản";
+    if (x.category === "Bán hàng ghi nợ") return "Ghi nợ";
+    return "Tiền mặt";
+  };
   $("#cashTable").innerHTML = entries.sort((a, b) => (b.time || "").localeCompare(a.time || "")).map((x) => {
     // Phiếu từ đơn hàng (v128-dev): không cho xóa, hiện rõ mã đơn để
     // admin biết phiếu này thuộc đơn nào mà sang tab Đơn hàng xử lý.
@@ -5170,7 +5385,9 @@ async function restoreDebtForDeletedVoucher(x) {
   if (!isDebtRepayVoucher(x)) return false;
   const c = DB.get().customers.find((k) => k.id === x.customerId);
   if (!c) return false;
-  c.debt = (c.debt || 0) + (Number(x.amount) || 0);
+  // Ưu tiên hoàn đúng số nợ thực tế đã trừ (appliedDebt) nếu có lưu trên phiếu.
+  const restoreAmt = x.appliedDebt != null ? (Number(x.appliedDebt) || 0) : (Number(x.amount) || 0);
+  c.debt = (c.debt || 0) + restoreAmt;
   await DB.put("customers", c);
   return true;
 }
@@ -5198,6 +5415,7 @@ $("#cashTable").addEventListener("click", async (e) => {
   }
 });
 function openCashVoucher(type) {
+  if (!Auth.can("cashbook")) { notify("Tài khoản này không có quyền thao tác Sổ quỹ."); return; }
   const db = DB.get();
   let cvCustomerId = null;
   const card = openModal(`<h3>${type === "in" ? "Phiếu thu" : "Phiếu chi"}</h3>
@@ -5264,26 +5482,60 @@ function openCashVoucher(type) {
   // 789500 → "789.500". Đọc lại bằng readMoneyField (moneyInput đọc "789.500"
   // thành 789 nên không dùng).
   $("#cvAmount", card).addEventListener("input", () => fmtMoneyField($("#cvAmount", card)));
+  let cvSaving = false;
   $("#cashForm", card).onsubmit = async (e) => {
     e.preventDefault();
+    if (cvSaving) return;
     const fd = new FormData(e.target);
     const amount = readMoneyField($("#cvAmount", card));
     if (amount <= 0) { notify("Nhập số tiền lớn hơn 0."); return; }
     const customerId = type === "in" ? cvCustomerId : null;
     const category = fd.get("category");
-    await DB.put("cashEntries", { id: DB.uid(type === "in" ? "pt" : "pc"), code: (type === "in" ? "PT" : "PC") + Date.now().toString().slice(-6), date: fd.get("date") || todayStr(), time: new Date().toISOString(), type, category, method: fd.get("method") || "cash", amount, person: fd.get("person").trim(), note: fd.get("note").trim(), customerId });
-    if (type === "in" && customerId && category === "Khách trả nợ") {
-      const c = DB.get().customers.find((x) => x.id === customerId);
-      if (c) { c.debt = Math.max(0, (c.debt || 0) - amount); await DB.put("customers", c); }
+    cvSaving = true;
+    const saveBtn = card.querySelector('#cashForm button[type="submit"]');
+    const cancelBtn = $("#cvCancel", card);
+    const oldText = saveBtn ? saveBtn.textContent : "";
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Đang lưu…"; }
+    if (cancelBtn) cancelBtn.disabled = true;
+    try {
+      let targetCust = null;
+      let appliedDebt = null;
+      if (type === "in" && customerId && category === "Khách trả nợ") {
+        // Tải lại dữ liệu mới nhất trước khi kiểm tra & trừ nợ để tránh lệch khi nhiều máy thao tác.
+        try { await DB.reload(); } catch (_) { /* dùng cache nếu mất mạng */ }
+        targetCust = DB.get().customers.find((x) => x.id === customerId) || null;
+        if (targetCust) {
+          const curDebt = targetCust.debt || 0;
+          if (amount > curDebt) {
+            notify(`Số tiền thu (${fmt(amount)}đ) lớn hơn công nợ hiện tại của ${targetCust.name} (${fmt(curDebt)}đ).`);
+            return;
+          }
+          appliedDebt = amount;
+        }
+      }
+      const entry = { id: DB.uid(type === "in" ? "pt" : "pc"), code: (type === "in" ? "PT" : "PC") + Date.now().toString().slice(-6), date: fd.get("date") || todayStr(), time: new Date().toISOString(), type, category, method: fd.get("method") || "cash", amount, person: fd.get("person").trim(), note: fd.get("note").trim(), customerId };
+      if (appliedDebt != null) entry.appliedDebt = appliedDebt;
+      await DB.put("cashEntries", entry);
+      if (targetCust && appliedDebt != null) {
+        targetCust.debt = Math.max(0, (targetCust.debt || 0) - appliedDebt);
+        await DB.put("customers", targetCust);
+      }
+      // Ghi nhật ký cửa hàng (Hoạt động gần đây ở Tổng quan).
+      const note = (fd.get("note") || "").trim();
+      if (type === "in" && category === "Khách trả nợ") {
+        const c = targetCust || (customerId ? DB.get().customers.find((x) => x.id === customerId) : null);
+        DB.logActivity(`${c ? c.name : "Khách hàng"} trả nợ`, amount, "💵");
+      } else if (type === "in") DB.logActivity(`Phiếu thu ${category}${note ? " — " + note : ""}`, amount, "💵");
+      else DB.logActivity(`Phiếu chi ${category}${note ? " — " + note : ""}`, amount, "💸");
+      closeModal(); renderCashbook();
+    } catch (err) {
+      console.error("Tạo phiếu sổ quỹ thất bại:", err);
+      notify(`Lưu phiếu chưa xong (${(err && err.message) || "lỗi không rõ"}). Kiểm tra mạng rồi thử lại.`);
+    } finally {
+      cvSaving = false;
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = oldText; }
+      if (cancelBtn) cancelBtn.disabled = false;
     }
-    // Ghi nhật ký cửa hàng (Hoạt động gần đây ở Tổng quan).
-    const note = (fd.get("note") || "").trim();
-    if (type === "in" && category === "Khách trả nợ") {
-      const c = customerId ? DB.get().customers.find((x) => x.id === customerId) : null;
-      DB.logActivity(`${c ? c.name : "Khách hàng"} trả nợ`, amount, "💵");
-    } else if (type === "in") DB.logActivity(`Phiếu thu ${category}${note ? " — " + note : ""}`, amount, "💵");
-    else DB.logActivity(`Phiếu chi ${category}${note ? " — " + note : ""}`, amount, "💸");
-    closeModal(); renderCashbook();
   };
 }
 $("#addReceiptBtn").addEventListener("click", () => openCashVoucher("in"));
@@ -5308,17 +5560,19 @@ function renderPrintSettings() {
   renderReceiptPreview();
 }
 let pendingLogo = null;
+let pendingLogoRemoved = false;
 $("#uploadLogoBtn").addEventListener("click", () => $("#setStoreLogo").click());
 $("#setStoreLogo").addEventListener("change", (e) => {
   const f = e.target.files[0]; if (!f) return;
   const r = new FileReader();
-  r.onload = () => { pendingLogo = r.result; const p = $("#storeLogoPreview"); p.src = pendingLogo; $("#logoPreviewWrap").hidden = false; renderReceiptPreview(); };
+  r.onload = () => { pendingLogo = r.result; pendingLogoRemoved = false; const p = $("#storeLogoPreview"); p.src = pendingLogo; $("#logoPreviewWrap").hidden = false; renderReceiptPreview(); };
   r.readAsDataURL(f);
 });
-// Nút X trên ảnh logo: xóa ảnh khỏi cài đặt in (bấm "Lưu cài đặt in" để lưu lại).
+// Nút X trên ảnh logo: đánh dấu xóa tạm trong khung xem trước (chỉ ghi thật khi bấm "Lưu cài đặt in").
 $("#removeLogoBtn").addEventListener("click", () => {
+  if (!isAdminUser()) { notify("Chỉ quản trị viên mới được thay đổi cài đặt in."); return; }
   pendingLogo = null;
-  DB.get().settings.logo = "";
+  pendingLogoRemoved = true;
   $("#logoPreviewWrap").hidden = true;
   $("#setStoreLogo").value = "";
   renderReceiptPreview();
@@ -5334,10 +5588,13 @@ function sampleOrderForPreview() {
     discountValue: 20000, shipping: 15000, payment: "cash", status: "completed",
   };
 }
-function buildReceiptHTML(o) {
-  const s = DB.get().settings;
+function buildReceiptHTML(o, settingsOverride) {
+  const s = settingsOverride || DB.get().settings;
   const st = orderStats(o);
   const fs = s.receiptFontSize || 12;
+  const timeObj = o.time ? new Date(o.time) : null;
+  const timeTxt = timeObj && !isNaN(timeObj.getTime()) ? timeObj.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) : "";
+  const dateTxt = o.date ? dLabel(o.date) : dLabel(todayStr());
   // Thông tin khách in trên hóa đơn: chỉ những mục được tích ở tab In ấn
   // (mặc định chỉ Tên). Địa chỉ/SĐT lấy từ hồ sơ khách (theo customerId);
   // đơn xem trước dùng địa chỉ/SĐT mẫu ghi sẵn trên đơn.
@@ -5349,12 +5606,13 @@ function buildReceiptHTML(o) {
     s.receiptCustAddr && custAddr ? `<div>Địa chỉ: ${esc(custAddr)}</div>` : "",
     s.receiptCustPhone && custPhone ? `<div>ĐT: ${esc(custPhone)}</div>` : "",
   ].filter(Boolean).join("");
+  const logoUrl = safeImgUrl(s.logo);
   return `<div class="receipt" style="font-size:${fs}px">
-    ${s.showLogo && s.logo ? `<div class="c"><img src="${s.logo}" style="max-width:48mm;max-height:20mm" alt=""></div>` : ""}
+    ${s.showLogo && logoUrl ? `<div class="c"><img src="${esc(logoUrl)}" style="max-width:48mm;max-height:20mm" alt=""></div>` : ""}
     <h4>${esc(s.storeName || "KOMATI")}</h4>
     ${s.showAddress ? `<div class="c">${esc(s.storeAddress || "")}<br>ĐT: ${esc(s.storePhone || "")}</div>` : ""}
     <hr>
-    <div class="c"><b>${esc(s.receiptTitle || "HÓA ĐƠN BÁN HÀNG")}</b><br>${esc(o.code)} — ${dLabel(o.date)} ${new Date(o.time).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</div>
+    <div class="c"><b>${esc(s.receiptTitle || "HÓA ĐƠN BÁN HÀNG")}</b><br>${esc(o.code)} — ${dateTxt}${timeTxt ? " " + timeTxt : ""}</div>
     ${custLines}
     <hr>
     <div class="rc-items">
@@ -5380,20 +5638,25 @@ function buildReceiptHTML(o) {
   </div>`;
 }
 function renderReceiptPreview() {
-  const s = DB.get().settings;
-  if (pendingLogo) s.logo = pendingLogo;
-  s.receiptFontSize = parseInt($("#setReceiptFontSize").value) || 12;
-  s.showLogo = $("#setShowLogo").checked;
-  s.showAddress = $("#setShowAddress").checked;
-  s.receiptTitle = $("#setReceiptTitle").value.trim() || "HÓA ĐƠN BÁN HÀNG";
-  s.receiptCustName = $("#setCustName").checked;
-  s.receiptCustAddr = $("#setCustAddr").checked;
-  s.receiptCustPhone = $("#setCustPhone").checked;
-  $("#receiptPreview").innerHTML = buildReceiptHTML(sampleOrderForPreview());
+  // Dùng bản sao settings để xem trước, không ghi đè trực tiếp DB.get().settings khi chưa bấm Lưu.
+  const base = DB.get().settings || {};
+  const previewSettings = {
+    ...base,
+    logo: pendingLogoRemoved ? "" : (pendingLogo || base.logo || ""),
+    receiptFontSize: parseInt($("#setReceiptFontSize").value) || 12,
+    showLogo: $("#setShowLogo").checked,
+    showAddress: $("#setShowAddress").checked,
+    receiptTitle: $("#setReceiptTitle").value.trim() || "HÓA ĐƠN BÁN HÀNG",
+    receiptCustName: $("#setCustName").checked,
+    receiptCustAddr: $("#setCustAddr").checked,
+    receiptCustPhone: $("#setCustPhone").checked,
+  };
+  $("#receiptPreview").innerHTML = buildReceiptHTML(sampleOrderForPreview(), previewSettings);
 }
 ["setReceiptFontSize", "setShowLogo", "setShowAddress", "setCustName", "setCustAddr", "setCustPhone"].forEach((id) => $("#" + id).addEventListener("change", renderReceiptPreview));
 $("#setReceiptTitle").addEventListener("input", renderReceiptPreview);
 $("#savePrintSettings").addEventListener("click", async () => {
+  if (!isAdminUser()) { notify("Chỉ quản trị viên mới được lưu cài đặt in."); return; }
   const s = DB.get().settings;
   s.storeName = $("#setStoreName").value.trim();
   s.storeAddress = $("#setStoreAddress").value.trim();
@@ -5406,6 +5669,7 @@ $("#savePrintSettings").addEventListener("click", async () => {
   s.receiptCustName = $("#setCustName").checked;
   s.receiptCustAddr = $("#setCustAddr").checked;
   s.receiptCustPhone = $("#setCustPhone").checked;
+  if (pendingLogoRemoved) { s.logo = ""; pendingLogoRemoved = false; }
   if (pendingLogo) { s.logo = pendingLogo; pendingLogo = null; }
   await DB.put("settings", s);
   renderReceiptPreview();
@@ -5423,6 +5687,7 @@ boot();
 
 /* ---------- KIỂM KHO (theo từng lô hàng) ---------- */
 function openStockCheck() {
+  if (!Auth.can("products")) { notify("Tài khoản này không có quyền kiểm kho."); return; }
   const db = DB.get();
   const history = (db.stockChecks || []).slice().sort((a, b) => (b.time || "").localeCompare(a.time || "")).slice(0, 5);
   const card = openModal(`<h3>📋 Kiểm kho</h3>
@@ -5439,7 +5704,7 @@ function openStockCheck() {
     </div>
     <p id="scSummary" class="muted" style="margin:10px 0 0"></p>
     ${history.length ? `<h3 style="margin-top:16px">Lịch sử kiểm kho gần đây</h3>
-    <div>${history.map((h) => `<div class="rank-row"><span>${new Date(h.time).toLocaleString("vi-VN")} — ${h.code}</span><b>${h.items.length} dòng kiểm · chênh lệch ${fmt(h.totalDiff)} </b></div>`).join("")}</div>` : ""}
+    <div>${history.map((h) => `<div class="rank-row"><span>${new Date(h.time).toLocaleString("vi-VN")} — ${esc(h.code)}</span><b>${h.items.length} dòng kiểm · chênh lệch ${fmt(h.totalDiff)} </b></div>`).join("")}</div>` : ""}
     <div class="modal-actions">
       <button type="button" class="btn btn-outline" id="scCancel">Hủy</button>
       <button type="button" class="btn btn-primary" id="scSave">Lưu kiểm kho</button>
@@ -5448,28 +5713,45 @@ function openStockCheck() {
   // Tích chọn do admin tự quyết: lọc/tìm kiếm KHÔNG tự tích hàng loạt,
   // chỉ có ô "Chọn tất cả" mới tích hàng loạt các dòng đang hiện.
   const scSel = new Set(); // khóa "productId|lotId"
+  const scCounts = new Map(); // lưu { "productId|lotId": countedQty } để không mất số đếm khi lọc/tìm kiếm
   let scCat = "";
+  let scSaving = false;
+  function getSysQty(pid, lotId) {
+    const p = db.products.find((x) => x.id === pid);
+    if (!p) return 0;
+    if (lotId) {
+      const lot = (p.lots || []).find((l) => l.id === lotId);
+      return lot ? (parseFloat(lot.qty) || 0) : 0;
+    }
+    return DB.roundQty(p.stock);
+  }
   function lotRows(p) {
     const lots = p.lots || [];
     if (!lots.length) {
+      const k = p.id + "|";
+      const val = scCounts.has(k) ? scCounts.get(k) : DB.roundQty(p.stock);
       return `<tr data-pid="${p.id}" data-lot="">
-      <td class="cb"><input type="checkbox" class="sc-check" data-id="${p.id}" data-lot="" ${scSel.has(p.id + "|") ? "checked" : ""}></td>
+      <td class="cb"><input type="checkbox" class="sc-check" data-id="${p.id}" data-lot="" ${scSel.has(k) ? "checked" : ""}></td>
       <td><span class="pname">${esc(p.name)}</span><br><span class="psub">${esc(p.code)} · ${esc(p.unit)}</span></td>
       <td class="num" data-sys="${DB.roundQty(p.stock)}">${DB.roundQty(p.stock)} ${esc(p.unit)}</td>
-      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="" min="0" step="${compQtyStep(p.unit).step}" value="${DB.roundQty(p.stock)}" style="width:80px;text-align:right"></td>
+      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="" min="0" step="${compQtyStep(p.unit).step}" value="${val}" style="width:80px;text-align:right"></td>
       <td class="num sc-diff" data-id="${p.id}" data-lot="">0</td>
       <td><button type="button" class="btn btn-outline btn-sm sc-zero" data-id="${p.id}" data-lot="">Hết hàng</button></td>
     </tr>`;
     }
     const head = `<tr class="sc-prod" data-pid="${p.id}"><td></td><td colspan="5"><span class="pname">${esc(p.name)}</span> <span class="psub">${esc(p.code)} · ${esc(p.unit)} · tồn tổng ${p.stock}</span></td></tr>`;
-    return head + lots.map((l) => `<tr class="sc-lot" data-pid="${p.id}" data-lot="${l.id}">
-      <td class="cb"><input type="checkbox" class="sc-check" data-id="${p.id}" data-lot="${l.id}" ${scSel.has(p.id + "|" + l.id) ? "checked" : ""}></td>
+    return head + lots.map((l) => {
+      const k = p.id + "|" + l.id;
+      const val = scCounts.has(k) ? scCounts.get(k) : l.qty;
+      return `<tr class="sc-lot" data-pid="${p.id}" data-lot="${l.id}">
+      <td class="cb"><input type="checkbox" class="sc-check" data-id="${p.id}" data-lot="${l.id}" ${scSel.has(k) ? "checked" : ""}></td>
       <td>↳ <b>${esc(l.code)}</b><br><span class="psub">HSD: ${l.expiryDate ? dLabel(l.expiryDate) : "không có"}</span></td>
       <td class="num" data-sys="${l.qty}">${l.qty} ${esc(p.unit)}</td>
-      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="${l.id}" min="0" step="${compQtyStep(p.unit).step}" value="${l.qty}" style="width:80px;text-align:right"></td>
+      <td class="num"><input type="number" class="mini-input sc-counted" data-id="${p.id}" data-lot="${l.id}" min="0" step="${compQtyStep(p.unit).step}" value="${val}" style="width:80px;text-align:right"></td>
       <td class="num sc-diff" data-id="${p.id}" data-lot="${l.id}">0</td>
       <td><button type="button" class="btn btn-outline btn-sm sc-zero" data-id="${p.id}" data-lot="${l.id}">Hết hàng</button></td>
-    </tr>`).join("");
+    </tr>`;
+    }).join("");
   }
   function drawRows() {
     const q = $("#scSearch", card).value;
@@ -5488,23 +5770,33 @@ function openStockCheck() {
     updateSummary();
   }
   function updateSummary() {
-    let n = 0, diff = 0;
+    // Cập nhật cột chênh lệch cho các dòng đang hiển thị trên DOM.
     $$(".sc-check:checked", card).forEach((cb) => {
       const row = cb.closest("tr");
       const sys = parseFloat(row.querySelector("[data-sys]").dataset.sys) || 0;
-      const counted = parseFloat(row.querySelector(".sc-counted").value) || 0;
+      const raw = parseFloat(row.querySelector(".sc-counted").value);
+      const counted = isNaN(raw) ? 0 : Math.max(0, raw);
       const d = Math.round((counted - sys) * 100) / 100;
       const cell = row.querySelector(".sc-diff");
       cell.textContent = (d > 0 ? "+" : "") + d;
       cell.style.color = d === 0 ? "inherit" : d > 0 ? "var(--green)" : "var(--red)";
-      n++;
-      diff += d;
     });
     $$(".sc-check:not(:checked)", card).forEach((cb) => {
       const row = cb.closest("tr");
       const cell = row.querySelector(".sc-diff");
       cell.textContent = "—"; cell.style.color = "inherit";
     });
+    // Tổng hợp trên toàn bộ scSel (bao gồm cả dòng đang bị ẩn do bộ lọc/tìm kiếm).
+    let n = 0, diff = 0;
+    for (const key of scSel) {
+      const sep = key.indexOf("|");
+      const pid = key.slice(0, sep);
+      const lotId = key.slice(sep + 1);
+      const sys = getSysQty(pid, lotId);
+      const counted = Math.max(0, scCounts.has(key) ? scCounts.get(key) : sys);
+      n++;
+      diff += Math.round((counted - sys) * 100) / 100;
+    }
     $("#scSummary", card).textContent = `Đã chọn ${n} dòng kiểm · Tổng chênh lệch: ${diff > 0 ? "+" : ""}${Math.round(diff * 100) / 100} (đơn vị tính từng mặt hàng)`;
   }
   drawRows();
@@ -5519,7 +5811,14 @@ function openStockCheck() {
     });
     updateSummary();
   });
-  $("#scTable", card).addEventListener("input", (e) => { if (e.target.classList.contains("sc-counted")) updateSummary(); });
+  $("#scTable", card).addEventListener("input", (e) => {
+    if (!e.target.classList.contains("sc-counted")) return;
+    const key = e.target.dataset.id + "|" + (e.target.dataset.lot || "");
+    const raw = parseFloat(e.target.value);
+    const v = isNaN(raw) ? 0 : Math.max(0, raw);
+    scCounts.set(key, v);
+    updateSummary();
+  });
   $("#scTable", card).addEventListener("change", (e) => {
     if (!e.target.classList.contains("sc-check")) return;
     const key = e.target.dataset.id + "|" + (e.target.dataset.lot || "");
@@ -5536,45 +5835,71 @@ function openStockCheck() {
     input.value = 0;
     const cb = row.querySelector(".sc-check");
     cb.checked = true;
-    scSel.add(cb.dataset.id + "|" + (cb.dataset.lot || ""));
+    const key = cb.dataset.id + "|" + (cb.dataset.lot || "");
+    scSel.add(key);
+    scCounts.set(key, 0);
     updateSummary();
   });
   $("#scCancel", card).onclick = () => closeModal();
   $("#scSave", card).onclick = async () => {
+    if (scSaving) return;
     const items = [];
     let changed = 0;
-    const touched = new Map();
-    for (const cb of $$(".sc-check:checked", card)) {
-      const row = cb.closest("tr");
-      const p = db.products.find((x) => x.id === cb.dataset.id);
+    const updates = []; // lưu danh sách thay đổi dự kiến, chỉ áp dụng khi bắt đầu ghi
+    // Duyệt toàn bộ scSel trong bộ nhớ để không bỏ sót mặt hàng đã chọn ở nhóm/bộ lọc khác.
+    for (const key of scSel) {
+      const sep = key.indexOf("|");
+      const pid = key.slice(0, sep);
+      const lotId = key.slice(sep + 1);
+      const p = db.products.find((x) => x.id === pid);
       if (!p) continue;
-      const counted = parseFloat(row.querySelector(".sc-counted").value) || 0;
-      const lotId = cb.dataset.lot || "";
+      const sys = getSysQty(pid, lotId);
+      const raw = scCounts.has(key) ? scCounts.get(key) : sys;
+      const counted = DB.roundQty(Math.max(0, Number(raw) || 0));
       if (lotId) {
         const lot = (p.lots || []).find((l) => l.id === lotId);
         if (!lot) continue;
-        const sys = parseFloat(lot.qty) || 0;
         items.push({ productId: p.id, name: p.name, unit: p.unit, lotId, lotCode: lot.code, expiryDate: lot.expiryDate || null, systemQty: sys, countedQty: counted, diff: Math.round((counted - sys) * 100) / 100 });
-        if (counted !== sys) { lot.qty = counted; changed++; touched.set(p.id, p); }
+        if (counted !== sys) { updates.push({ p, lot, counted }); changed++; }
       } else {
-        const sys = p.stock || 0;
         items.push({ productId: p.id, name: p.name, unit: p.unit, lotId: "", lotCode: "", expiryDate: p.expiryDate || null, systemQty: sys, countedQty: counted, diff: Math.round((counted - sys) * 100) / 100 });
-        if (counted !== sys) { p.stock = counted; changed++; touched.set(p.id, p); }
+        if (counted !== sys) { updates.push({ p, lot: null, counted }); changed++; }
       }
     }
     if (!items.length) { notify("Chưa chọn mặt hàng nào để kiểm."); return; }
-    for (const p of touched.values()) { DB.recalcStock(p); await DB.put("products", p); }
-    const totalDiff = items.reduce((s, it) => s + it.diff, 0);
-    const rec = {
-      id: DB.uid("kk"), code: "KK" + Date.now().toString().slice(-6),
-      date: todayStr(), time: new Date().toISOString(),
-      items, totalDiff, createdBy: Auth.me() ? Auth.me().username : "",
-    };
-    await DB.put("stockChecks", rec);
-    DB.logActivity(`Kiểm kho ${rec.code}: ${items.length} dòng kiểm, ${changed} dòng đổi số lượng`, totalDiff, "📋");
-    closeModal();
-    renderProducts();
-    notify(`Đã lưu bản kiểm kho ${rec.code}.\nĐã kiểm ${items.length} dòng, ${changed} dòng thay đổi số lượng.`);
+    scSaving = true;
+    const saveBtn = $("#scSave", card);
+    const cancelBtn = $("#scCancel", card);
+    const oldSaveText = saveBtn ? saveBtn.textContent : "";
+    if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = "Đang lưu…"; }
+    if (cancelBtn) cancelBtn.disabled = true;
+    try {
+      const touched = new Map();
+      for (const u of updates) {
+        if (u.lot) u.lot.qty = u.counted;
+        else u.p.stock = u.counted;
+        touched.set(u.p.id, u.p);
+      }
+      for (const p of touched.values()) { DB.recalcStock(p); await DB.put("products", p); }
+      const totalDiff = items.reduce((s, it) => s + it.diff, 0);
+      const rec = {
+        id: DB.uid("kk"), code: "KK" + Date.now().toString().slice(-6),
+        date: todayStr(), time: new Date().toISOString(),
+        items, totalDiff, createdBy: Auth.me() ? Auth.me().username : "",
+      };
+      await DB.put("stockChecks", rec);
+      DB.logActivity(`Kiểm kho ${rec.code}: ${items.length} dòng kiểm, ${changed} dòng đổi số lượng`, totalDiff, "📋");
+      closeModal();
+      renderProducts();
+      notify(`Đã lưu bản kiểm kho ${rec.code}.\nĐã kiểm ${items.length} dòng, ${changed} dòng thay đổi số lượng.`);
+    } catch (err) {
+      console.error("Lưu kiểm kho thất bại:", err);
+      notify(`Lưu kiểm kho chưa xong (${(err && err.message) || "lỗi không rõ"}). Kiểm tra mạng rồi thử lại.`);
+    } finally {
+      scSaving = false;
+      if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = oldSaveText; }
+      if (cancelBtn) cancelBtn.disabled = false;
+    }
   };
 }
 $("#stockCheckBtn").addEventListener("click", openStockCheck);

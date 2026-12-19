@@ -221,11 +221,91 @@ const DB = (() => {
     }
     return data;
   }
+  // Dữ liệu công khai cho trang shop (publicProducts): CHỈ giữ trường hiển thị
+  // cho khách, tuyệt đối không chứa giá vốn (costPrice), lô (lots), HSD (expiryDate).
+  function toPublicProduct(p) {
+    if (!p || !p.id) return null;
+    const pub = {
+      id: p.id,
+      code: p.code || "",
+      name: p.name || "",
+      categoryId: p.categoryId || "",
+      price: Number(p.price) || 0,
+      unit: p.unit || "",
+      image: p.image || "",
+      stock: roundQty(p.stock),
+      isBundle: !!p.isBundle,
+    };
+    if (typeof p.shopOrder === "number") pub.shopOrder = p.shopOrder;
+    return pub;
+  }
   async function saveToFirestore(coll, item) {
     if (coll === "settings") { await fs.collection("settings").doc("store").set(item); return; }
     await fs.collection(coll).doc(item.id).set(item);
+    // Tự động đồng bộ bản công khai sang publicProducts khi lưu/sửa/đổi tồn kho sản phẩm.
+    if (coll === "products") {
+      const pub = toPublicProduct(item);
+      if (pub) fs.collection("publicProducts").doc(item.id).set(pub).catch((e) => console.warn("Đồng bộ publicProducts lỗi:", e));
+    }
   }
-  async function deleteFromFirestore(coll, id) { await fs.collection(coll).doc(id).delete(); }
+  async function deleteFromFirestore(coll, id) {
+    await fs.collection(coll).doc(id).delete();
+    if (coll === "products") {
+      fs.collection("publicProducts").doc(id).delete().catch((e) => console.warn("Xóa publicProducts lỗi:", e));
+    }
+  }
+  // Đồng bộ toàn bộ products -> publicProducts (dùng khi mới bật rules hoặc rà soát lại dữ liệu web).
+  async function syncAllPublicProducts(onProgress) {
+    if (!fs) return { synced: 0, removed: 0 };
+    const list = (store && Array.isArray(store.products)) ? store.products : [];
+    const total = list.length;
+    const validIds = new Set(list.map((p) => p.id));
+    let done = 0;
+    const BATCH = 20;
+    for (let i = 0; i < total; i += BATCH) {
+      const slice = list.slice(i, i + BATCH);
+      await Promise.all(slice.map((p) => {
+        const pub = toPublicProduct(p);
+        return pub ? fs.collection("publicProducts").doc(p.id).set(pub) : Promise.resolve();
+      }));
+      done = Math.min(total, i + slice.length);
+      if (typeof onProgress === "function") onProgress(done, total);
+    }
+    // Dọn các bản ghi thừa trên publicProducts không còn trong products.
+    let removed = 0;
+    try {
+      const snap = await fs.collection("publicProducts").get();
+      const stale = snap.docs.filter((d) => !validIds.has(d.id));
+      for (let i = 0; i < stale.length; i += BATCH) {
+        await Promise.all(stale.slice(i, i + BATCH).map((d) => d.ref.delete()));
+      }
+      removed = stale.length;
+    } catch (e) { console.warn("Dọn publicProducts cũ chưa được:", e); }
+    return { synced: total, removed };
+  }
+  // Đọc/ghi API key AI ở document riêng aiSecrets/keys (chỉ Quản trị có quyền theo firestore.rules).
+  async function getAiKeys() {
+    if (!fs) return { ...(((store && store.settings && store.settings.aiBot && store.settings.aiBot.keys) || {})) };
+    try {
+      const doc = await withTimeout(fs.collection("aiSecrets").doc("keys").get(), 15000);
+      return doc.exists && doc.data() && doc.data().keys ? { ...doc.data().keys } : {};
+    } catch (e) { return {}; }
+  }
+  async function saveAiKeys(keys) {
+    const clean = { ...(keys || {}) };
+    if (!fs) {
+      if (store && store.settings) {
+        store.settings.aiBot = { ...(store.settings.aiBot || {}), keys: clean };
+        saveDemo();
+      }
+      return;
+    }
+    await withTimeout(
+      fs.collection("aiSecrets").doc("keys").set({ keys: clean, updatedAt: new Date().toISOString() }),
+      15000,
+      "Lưu API key lên máy chủ quá lâu (15 giây). Kiểm tra mạng rồi thử lại."
+    );
+  }
 
   // Cấu trúc rỗng dùng trước khi đăng nhập: Firestore cấm mọi truy cập khi
   // chưa xác thực, nên không thể đọc dữ liệu thật ở bước khởi động.
@@ -302,9 +382,11 @@ const DB = (() => {
     if (!fs) saveDemo();
   }
   async function remove(coll, id) {
+    // Đợi xóa trên Firestore thành công rồi mới xóa khỏi store cục bộ để tránh lệch UI nếu mất mạng.
+    if (fs) await withTimeout(deleteFromFirestore(coll, id), 15000, "Xóa trên máy chủ quá lâu (15 giây). Kiểm tra mạng rồi thử lại.");
     const arr = store[coll];
     if (Array.isArray(arr)) { const i = arr.findIndex((x) => x.id === id); if (i >= 0) arr.splice(i, 1); }
-    if (fs) await deleteFromFirestore(coll, id); else saveDemo();
+    if (!fs) saveDemo();
   }
   // Nhật ký cửa hàng (Hoạt động gần đây ở Tổng quan): mỗi mục ghi vào
   // Firestore để tải lại trang / đổi máy vẫn còn. Trước đây hàm này chỉ
@@ -372,5 +454,5 @@ const DB = (() => {
     await Promise.all(list.map((e) => saveToFirestore("activity", e).catch(() => {})));
   }
 
-  return { init, get, save, put, remove, logActivity, uid, todayStr, fmtMoney, roundQty, parseNum, isFirebase: () => !!fs, loadAfterLogin, reload, ensureLots, recalcStock, deductFromLots, fefoLot, deductFromLot, restoreToLot, withTimeout };
+  return { init, get, save, put, remove, logActivity, uid, todayStr, fmtMoney, roundQty, parseNum, isFirebase: () => !!fs, loadAfterLogin, reload, ensureLots, recalcStock, deductFromLots, fefoLot, deductFromLot, restoreToLot, withTimeout, syncAllPublicProducts, getAiKeys, saveAiKeys };
 })();
