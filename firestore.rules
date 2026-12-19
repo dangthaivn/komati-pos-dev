@@ -17,8 +17,18 @@ service cloud.firestore {
     match /onlineOrders/{doc} {
       allow create: if request.resource.data.keys().hasAll(['customerName', 'customerPhone', 'items', 'total', 'status'])
         && request.resource.data.status == 'chờ xác nhận'
+        && request.resource.data.items is list
         && request.resource.data.items.size() >= 1
-        && request.resource.data.items.size() <= 50;
+        && request.resource.data.items.size() <= 50
+        && request.resource.data.total is number
+        && request.resource.data.total >= 0
+        && request.resource.data.customerName is string
+        && request.resource.data.customerName.size() >= 1
+        && request.resource.data.customerName.size() <= 100
+        && request.resource.data.customerPhone is string
+        && request.resource.data.customerPhone.size() >= 1
+        && request.resource.data.customerPhone.size() <= 20
+        && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 500));
       allow read, update, delete: if request.auth != null;
     }
     // Còn lại (khách hàng, đơn bán, sổ quỹ, nhân viên, phiếu nhập, kiểm
