@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v191-dev";
+const APP_VERSION = "v192-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -1832,7 +1832,7 @@ async function handleProductImport(e) {
     } else {
       fail("định dạng file không hỗ trợ. Chỉ nhận file .xlsx hoặc .csv theo mẫu."); return;
     }
-  } catch (err) { fail("không đọc được file. Hãy dùng file Excel theo mẫu của KOMATI."); return; }
+  } catch (err) { fail("không đọc được file. Hãy dùng file Excel theo mẫu của KOMATI Pos."); return; }
   if (!rows.length) { fail("file trống, không có dữ liệu."); return; }
   const headers = rows[0].map((h) => String(h ?? ""));
   // Đọc theo TÊN cột nên file có thứ tự cột nào cũng nhập đúng.
@@ -4289,7 +4289,7 @@ async function handleCustomerImport(e) {
     } else {
       fail("định dạng file không hỗ trợ. Chỉ nhận file .xlsx hoặc .csv theo mẫu."); return;
     }
-  } catch (err) { fail("không đọc được file. Hãy dùng file Excel theo mẫu của KOMATI."); return; }
+  } catch (err) { fail("không đọc được file. Hãy dùng file Excel theo mẫu của KOMATI Pos."); return; }
   if (!rows.length) { fail("file trống, không có dữ liệu."); return; }
   const headers = rows[0].map((h) => String(h ?? ""));
   // Đọc theo TÊN cột nên file có thứ tự cột nào cũng nhập đúng.
@@ -4895,7 +4895,7 @@ function buildReceiptHTML(o, settingsOverride) {
   const logoUrl = safeImgUrl(s.logo);
   return `<div class="receipt" style="font-size:${fs}px">
     ${s.showLogo && logoUrl ? `<div class="c"><img src="${esc(logoUrl)}" style="max-width:48mm;max-height:20mm" alt=""></div>` : ""}
-    <h4>${esc(s.storeName || "KOMATI")}</h4>
+    <h4>${esc(s.storeName || "KOMATI Pos")}</h4>
     ${s.showAddress ? `<div class="c">${esc(s.storeAddress || "")}<br>ĐT: ${esc(s.storePhone || "")}</div>` : ""}
     <hr>
     <div class="c"><b>${esc(s.receiptTitle || "HÓA ĐƠN BÁN HÀNG")}</b><br>${esc(o.code)} — ${dateTxt}${timeTxt ? " " + timeTxt : ""}</div>
