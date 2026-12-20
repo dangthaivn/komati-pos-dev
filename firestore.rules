@@ -67,11 +67,6 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // API key AI tách riêng: CHỈ Quản trị mới được đọc và ghi.
-    match /aiSecrets/{doc} {
-      allow read, write: if isAdmin();
-    }
-
     // Đơn hàng, khách hàng, sổ quỹ: nhân viên nội bộ đọc/tạo/cập nhật;
     // quyền xóa chỉ dành cho Quản trị.
     match /orders/{doc} {
@@ -143,20 +138,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Sổ ghi chép: nhân viên nội bộ đọc/tạo/cập nhật; chỉ Quản trị hoặc
-    // chính người tạo mới được xóa.
-    match /notes/{doc} {
-      allow read, create, update: if isStaff();
-      allow delete: if isAdmin() || (isStaff() && (
-        resource.data.createdBy == request.auth.uid
-        || (request.auth.token.email != null && resource.data.createdByEmail == request.auth.token.email)
-      ));
-    }
-
-    // Chat nội bộ & token thông báo đẩy: chỉ nhân viên nội bộ đọc/ghi.
-    match /chatMessages/{doc} {
-      allow read, create, update, delete: if isStaff();
-    }
+    // Token thông báo đẩy: chỉ nhân viên nội bộ đọc/ghi.
     match /pushTokens/{doc} {
       allow read, create, update, delete: if isStaff();
     }
