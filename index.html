@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#0b5ed7">
+<meta name="theme-color" content="#0052d1">
 <meta name="description" content="KOMATI Pos DEV — Gọn từng đơn, chuẩn từng số.">
 <title>KOMATI Pos DEV — Gọn từng đơn, chuẩn từng số.</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -43,8 +43,10 @@
       <p id="loginError" class="error" hidden></p>
       <button class="btn btn-primary btn-block" type="submit">Đăng nhập</button>
     </form>
-    <p id="loginVersion" class="login-version muted"></p>
-    <button id="loginUpdateBtn" class="btn btn-outline btn-block" type="button" style="margin-top:10px">⟳ Kiểm tra bản mới</button>
+    <div class="login-footer">
+      <span id="loginVersion" class="login-version"></span>
+      <button id="loginUpdateBtn" class="btn btn-outline login-update-btn" type="button">Kiểm tra phiên bản mới</button>
+    </div>
   </div>
 </div>
 
