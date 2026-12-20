@@ -1,4 +1,4 @@
-# KOMATI DEV — Bản thử nghiệm (dev) của KOMATI
+# KOMATI Pos DEV — Bản thử nghiệm (dev) của KOMATI Pos
 
 > **Đây là bản DEV, không phải bản bán hàng.** Bản chính: repo `komati-pos`,
 > link https://dangthaivn.github.io/komati-pos/ — giữ nguyên, không đụng vào.
@@ -7,7 +7,7 @@
 > test xong ngon thì mới đưa sang bản chính. Tài khoản quản trị bản dev được
 > cấp riêng trên Firebase Authentication.
 
-# KOMATI — Bán hàng và quản lý cửa hàng (PWA)
+# KOMATI Pos — Gọn từng đơn, chuẩn từng số. (PWA)
 
 App bán hàng cho cửa hàng trái cây: Tổng quan, Hàng hóa, Đơn hàng, Khách hàng
 & công nợ, Nhân viên & phân quyền, Sổ quỹ, In ấn 80mm, Bán hàng (POS).
