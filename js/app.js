@@ -1,7 +1,7 @@
 /* KOMATI — logic chính: điều hướng, dashboard, hàng hóa, đơn hàng. */
 // Phiên bản app — tăng cùng với CACHE trong sw.js sau MỖI lần deploy.
 // Hiện ở màn hình đăng nhập và trong menu "Khác" để biết mình đang dùng bản nào.
-const APP_VERSION = "v189-dev";
+const APP_VERSION = "v190-dev";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -182,6 +182,9 @@ function enterApp() {
   startOnlineOrderListener(); // nghe đơn online mới theo thời gian thực.
   startPreOrderReminders(); // nhắc đơn đặt hàng trước 1 ngày / 1 giờ.
   startChat(); // chat nhóm nội bộ + Trợ lý KOMATI.
+  // Khi Quản trị đăng nhập: tự đồng bộ ngầm danh sách employees -> staffEmails
+  // để toàn bộ nhân viên cũ (có doc ID emp_...) không bị khóa nhầm dưới rules isStaff().
+  if (isAdminUser() && DB.isFirebase()) DB.syncAllStaffEmails().catch(() => {});
   // Mở app từ thông báo đẩy: vào thẳng tab Đơn hàng / Đơn online.
   if (window.location.hash === "#orders") {
     showView("orders");
@@ -2386,16 +2389,17 @@ function bindOnlineCards(listEl) {
   const recalc = (orderId) => {
     const o = onlineOrdersCache.find((x) => x.id === orderId);
     if (!o) return;
-    listEl.querySelectorAll(`[data-order="${orderId}"].online-actual`).forEach((inp) => {
+    const escId = (typeof CSS !== "undefined" && CSS.escape) ? CSS.escape(orderId) : String(orderId).replace(/"/g, '\\"');
+    listEl.querySelectorAll(`[data-order="${escId}"].online-actual`).forEach((inp) => {
       const idx = Number(inp.dataset.item);
       const v = Math.max(0, parseFloat(inp.value) || 0);
       if (o.items[idx]) o.items[idx].actualQty = v;
-      const lineEl = listEl.querySelector(`[data-line-total="${orderId}-${idx}"]`);
+      const lineEl = listEl.querySelector(`[data-line-total="${escId}-${idx}"]`);
       if (lineEl && o.items[idx]) lineEl.textContent = fmt(Math.round(v * (Number(o.items[idx].price) || 0))) + "đ";
     });
-    const shipInp = listEl.querySelector(`[data-order="${orderId}"].online-ship`);
+    const shipInp = listEl.querySelector(`[data-order="${escId}"].online-ship`);
     if (shipInp) o.shipFee = Math.max(0, readMoneyField(shipInp));
-    const totalEl = listEl.querySelector(`[data-order-total="${orderId}"]`);
+    const totalEl = listEl.querySelector(`[data-order-total="${escId}"]`);
     if (totalEl) totalEl.textContent = fmt(onlineActualTotal(o)) + "đ";
     // Đánh dấu đơn này đang gõ dở (nháp chưa lưu) để listener khỏi tải lại
     // danh sách làm mất số đang gõ; lưu nháp tất cả đơn đang gõ dở sau 800ms.
@@ -2927,12 +2931,14 @@ async function renderShopSettings() {
   };
   const heroReset = $("#shopHeroResetBtn");
   if (heroReset) heroReset.onclick = async () => {
+    if (!isAdminUser()) { notify("Chỉ quản trị viên mới được thay đổi Cài đặt Website."); return; }
     await firebase.firestore().collection("shopSettings").doc("main").update({ heroImage: firebase.firestore.FieldValue.delete() });
     notify("Đã về ảnh bìa mặc định.");
     renderShopSettings();
   };
   const logoReset = $("#shopLogoResetBtn");
   if (logoReset) logoReset.onclick = async () => {
+    if (!isAdminUser()) { notify("Chỉ quản trị viên mới được thay đổi Cài đặt Website."); return; }
     await firebase.firestore().collection("shopSettings").doc("main").update({ logoImage: firebase.firestore.FieldValue.delete() });
     notify("Đã về logo mặc định.");
     renderShopSettings();
@@ -2957,13 +2963,15 @@ async function renderShopSettings() {
   const reviewsList = $("#shopReviewsList");
   if (reviewsList) {
     const cur = (Array.isArray(settings.reviews) && settings.reviews.length ? settings.reviews : SHOP_SETTINGS_DEFAULTS.reviews).slice(0, 3);
-    reviewsList.innerHTML = cur.map((r, i) => `<div class="shop-review-edit">
+    reviewsList.innerHTML = cur.map((r, i) => {
+      const revAv = safeImgUrl(r.avatar);
+      return `<div class="shop-review-edit">
       <div class="shop-review-row">
         <div class="shop-review-ava">
-          <div class="shop-review-thumb" id="shopRevThumb${i}">${r.avatar ? `<img src="${esc(r.avatar)}" alt="Ảnh khách hàng"><button type="button" class="shop-review-del" data-del-rev="${i}" title="Xóa ảnh">✕</button>` : `<span class="shop-review-ph">🖼️</span>`}</div>
+          <div class="shop-review-thumb" id="shopRevThumb${i}">${revAv ? `<img src="${esc(revAv)}" alt="Ảnh khách hàng"><button type="button" class="shop-review-del" data-del-rev="${i}" title="Xóa ảnh">✕</button>` : `<span class="shop-review-ph">🖼️</span>`}</div>
           <label class="shop-text-btn" for="shopRevImg${i}" style="cursor:pointer">Tải ảnh lên</label>
           <input id="shopRevImg${i}" type="file" accept="image/*" hidden>
-          <input id="shopRevAvatar${i}" type="hidden" value="${esc(r.avatar || "")}">
+          <input id="shopRevAvatar${i}" type="hidden" value="${esc(revAv)}">
         </div>
         <div class="shop-review-id">
           <div class="shop-review-head">Đánh giá ${i + 1} <span class="muted">★★★★★</span></div>
@@ -2971,7 +2979,8 @@ async function renderShopSettings() {
         </div>
       </div>
       <textarea id="shopRevText${i}" rows="2" placeholder="Nội dung đánh giá">${esc(r.text || "")}</textarea>
-    </div>`).join("");
+    </div>`;
+    }).join("");
     // Tải ảnh khách hàng: resize nhỏ (256px) rồi hiện ngay ở ô vuông; bấm ✕ để xóa.
     const bindRevDel = (i) => {
       const del = reviewsList.querySelector(`[data-del-rev="${i}"]`);
@@ -3602,7 +3611,7 @@ function openPreOrderView(o) {
       <div>Đã cọc: <b>${fmt(dep)}đ</b></div>
       <div>Còn lại: <b>${fmt(Math.max(0, Math.round(total) - dep))}đ</b></div>
     </div>
-    ${o.phone ? `<p>📞 <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></p>` : ""}
+    ${o.phone ? `<p>📞 <a href="tel:${esc(String(o.phone).replace(/[^\d+]/g, ""))}">${esc(o.phone)}</a></p>` : ""}
     ${o.note ? `<p class="muted">Ghi chú: ${esc(o.note)}</p>` : ""}
     <p class="muted">Người thêm: ${esc(o.createdBy || "—")}${o.createdAt ? " · " + new Date(o.createdAt).toLocaleString("vi-VN") : ""}</p>
     <div class="modal-actions">
@@ -4681,8 +4690,11 @@ async function addNote(text) {
   if (!me) { notify("Chưa đăng nhập."); return; }
   const t = (text || "").trim();
   if (!t) return;
+  const authEmail = (typeof firebase !== "undefined" && firebase.auth && firebase.auth().currentUser && firebase.auth().currentUser.email)
+    ? String(firebase.auth().currentUser.email).toLowerCase()
+    : (me.username ? (me.username.includes("@") ? me.username.toLowerCase() : me.username.toLowerCase() + "@komati.local") : "");
   try {
-    await DB.put("notes", { id: DB.uid("nt"), content: t.slice(0, 500), createdBy: me.id, createdByName: me.name, createdAt: new Date().toISOString() });
+    await DB.put("notes", { id: DB.uid("nt"), content: t.slice(0, 500), createdBy: me.id, createdByEmail: authEmail, createdByName: me.name, createdAt: new Date().toISOString() });
   } catch (e) {
     notify("Lưu ghi chép chưa được. Kiểm tra mạng rồi thử lại.");
     return;
@@ -5066,8 +5078,14 @@ async function handleCustomerImport(e) {
 /* ---------- NHÂN VIÊN ---------- */
 // Tab Nhân viên chỉ dành cho admin (Auth.can("employees") đã chặn nhân
 // viên ở điều hướng); đây là lớp chặn thứ hai nếu hàm bị gọi trực tiếp.
+let staffEmailsSynced = false;
 function renderEmployees() {
   if (!isAdminUser()) { $("#employeeList").innerHTML = `<p class="muted">Chỉ quản trị viên mới xem và cài đặt tài khoản nhân viên.</p>`; return; }
+  // Khi Quản trị mở tab Nhân viên: tự động đồng bộ toàn bộ nhân viên sang staffEmails (1 lần/phiên).
+  if (DB.isFirebase() && !staffEmailsSynced) {
+    staffEmailsSynced = true;
+    DB.syncAllStaffEmails().catch((e) => { staffEmailsSynced = false; console.warn("Đồng bộ staffEmails chưa được:", e); });
+  }
   const db = DB.get();
   $("#employeeList").innerHTML = db.employees.map((e) => `<div class="emp-card">
     <div class="emp-fields">
@@ -5178,13 +5196,19 @@ function openEmployeeForm(emp) {
     } else {
       const username = fd.get("username").trim();
       if (DB.get().employees.find((x) => x.username === username)) { notify("Tên đăng nhập này đã có người dùng."); return; }
-      const item = { id: DB.uid("emp"), username, name: fd.get("name").trim(), role: fd.get("role"), permissions, phone: "", note: "" };
-      await DB.put("employees", item);
-      // Chế độ Firebase: tạo luôn tài khoản đăng nhập (username@komati.local)
-      // để nhân viên đăng nhập được; chế độ demo thì lưu mật khẩu đã băm.
+      // Chế độ Firebase: tạo tài khoản đăng nhập trước để lấy UID thật làm doc ID
+      // trong employees (khớp trực tiếp với employees/$(request.auth.uid) ở firestore.rules).
+      let empId = DB.uid("emp");
+      let accErr = null;
       if (DB.isFirebase()) {
         const acc = await Auth.createLoginAccount(username, fd.get("password"));
-        if (!acc.ok) notify(`Đã lưu hồ sơ nhân viên "${username}" nhưng chưa tạo được tài khoản đăng nhập (${acc.message || "lỗi không rõ"}). Nhân viên chưa đăng nhập được — mở "Đổi mật khẩu" của nhân viên này để tạo lại.`);
+        if (acc && acc.ok && acc.uid) empId = acc.uid;
+        else if (acc && !acc.ok) accErr = acc.message || "lỗi không rõ";
+      }
+      const item = { id: empId, username, name: fd.get("name").trim(), role: fd.get("role"), permissions, phone: "", note: "" };
+      await DB.put("employees", item);
+      if (DB.isFirebase()) {
+        if (accErr) notify(`Đã lưu hồ sơ nhân viên "${username}" nhưng chưa tạo được tài khoản đăng nhập (${accErr}). Nhân viên chưa đăng nhập được — mở "Đổi mật khẩu" của nhân viên này để tạo lại.`);
       } else {
         await Auth.setPassword(item, fd.get("password"));
       }

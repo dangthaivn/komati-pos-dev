@@ -232,10 +232,10 @@ const Auth = (() => {
     let secondary = null;
     try {
       secondary = firebase.initializeApp(window.KOMATI_FIREBASE_CONFIG, "komati-secondary-" + Date.now());
-      await secondary.auth().createUserWithEmailAndPassword(email, password);
-      return { ok: true, created: true };
+      const cred = await secondary.auth().createUserWithEmailAndPassword(email, password);
+      return { ok: true, created: true, uid: cred && cred.user ? cred.user.uid : "" };
     } catch (e) {
-      if (e && e.code === "auth/email-already-in-use") return { ok: true, created: false, existed: true };
+      if (e && e.code === "auth/email-already-in-use") return { ok: true, created: false, existed: true, uid: "" };
       return { ok: false, message: firebaseErr(e && e.code) };
     } finally {
       if (secondary) { try { await secondary.delete(); } catch (e) { /* bỏ qua */ } }
