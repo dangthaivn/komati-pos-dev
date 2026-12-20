@@ -61,8 +61,6 @@ const DB = (() => {
       employees: [], // auth.js sẽ tạo tài khoản admin mặc định
       orders: [],
       preOrders: [], // đơn khách đặt trước, giao theo ngày hẹn (tab Đơn đặt hàng, v152-dev)
-      chatMessages: [], // tin nhắn nhóm nội bộ (tab Chat KOMATI, v157-dev)
-      notes: [], // ghi chép ngoài lề (tab Chat KOMATI — Sổ ghi chép, v162-dev)
       cashEntries: [],
       stockIns: [],
       stockChecks: [],
@@ -162,7 +160,7 @@ const DB = (() => {
       return true;
     } catch (e) { console.warn("Firebase init lỗi:", e); return false; }
   }
-  const COLS = ["settings", "categories", "products", "customers", "employees", "orders", "preOrders", "chatMessages", "notes", "cashEntries", "stockIns", "stockChecks", "activity"];
+  const COLS = ["settings", "categories", "products", "customers", "employees", "orders", "preOrders", "cashEntries", "stockIns", "stockChecks", "activity"];
   async function loadFromFirestore() {
     const data = { meta: { version: 1 } };
     // Đọc song song cho nhanh (trước đây đọc tuần tự từng collection nên
@@ -325,30 +323,6 @@ const DB = (() => {
     } catch (e) { console.warn("Dọn publicProducts cũ chưa được:", e); }
     return { synced: total, removed };
   }
-  // Đọc/ghi API key AI ở document riêng aiSecrets/keys (chỉ Quản trị có quyền theo firestore.rules).
-  async function getAiKeys() {
-    if (!fs) return { ...(((store && store.settings && store.settings.aiBot && store.settings.aiBot.keys) || {})) };
-    try {
-      const doc = await withTimeout(fs.collection("aiSecrets").doc("keys").get(), 15000);
-      return doc.exists && doc.data() && doc.data().keys ? { ...doc.data().keys } : {};
-    } catch (e) { return {}; }
-  }
-  async function saveAiKeys(keys) {
-    const clean = { ...(keys || {}) };
-    if (!fs) {
-      if (store && store.settings) {
-        store.settings.aiBot = { ...(store.settings.aiBot || {}), keys: clean };
-        saveDemo();
-      }
-      return;
-    }
-    await withTimeout(
-      fs.collection("aiSecrets").doc("keys").set({ keys: clean, updatedAt: new Date().toISOString() }),
-      15000,
-      "Lưu API key lên máy chủ quá lâu (15 giây). Kiểm tra mạng rồi thử lại."
-    );
-  }
-
   // Cấu trúc rỗng dùng trước khi đăng nhập: Firestore cấm mọi truy cập khi
   // chưa xác thực, nên không thể đọc dữ liệu thật ở bước khởi động.
   function emptyShell() {
@@ -356,7 +330,7 @@ const DB = (() => {
       meta: { version: 1 },
       settings: seed().settings,
       categories: [], products: [], customers: [], employees: [],
-      orders: [], preOrders: [], chatMessages: [], notes: [], cashEntries: [], stockIns: [], stockChecks: [], activity: [],
+      orders: [], preOrders: [], cashEntries: [], stockIns: [], stockChecks: [], activity: [],
     };
   }
   // Đợi Firebase Auth xác định xong trạng thái đăng nhập (tài khoản đã lưu
@@ -497,5 +471,5 @@ const DB = (() => {
     await Promise.all(list.map((e) => saveToFirestore("activity", e).catch(() => {})));
   }
 
-  return { init, get, save, put, remove, logActivity, uid, todayStr, fmtMoney, roundQty, parseNum, isFirebase: () => !!fs, loadAfterLogin, reload, ensureLots, recalcStock, deductFromLots, fefoLot, deductFromLot, restoreToLot, withTimeout, syncAllPublicProducts, syncAllStaffEmails, getAiKeys, saveAiKeys };
+  return { init, get, save, put, remove, logActivity, uid, todayStr, fmtMoney, roundQty, parseNum, isFirebase: () => !!fs, loadAfterLogin, reload, ensureLots, recalcStock, deductFromLots, fefoLot, deductFromLot, restoreToLot, withTimeout, syncAllPublicProducts, syncAllStaffEmails };
 })();
