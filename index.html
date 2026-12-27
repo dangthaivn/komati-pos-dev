@@ -439,6 +439,163 @@
       </div>
     </section>
 
+    <!-- ===== KIỂM KHO ===== -->
+    <section id="view-stockChecks" class="view" hidden>
+      <!-- Màn hình 1: Danh sách / Lịch sử phiếu kiểm kho -->
+      <div id="scListPane">
+        <div class="page-head">
+          <div class="dm-head-left">
+            <button id="scBackToProductsBtn" class="btn btn-outline btn-sm" type="button" title="Quay lại Hàng hóa"><i data-icon="arrow-left" data-size="15"></i> Hàng hóa</button>
+            <h2>Kiểm kho</h2>
+          </div>
+          <div class="head-actions">
+            <button id="scLoadOlderBtn" class="btn btn-outline" type="button" hidden><i data-icon="history" data-size="15"></i> Tải lịch sử cũ hơn 60 ngày</button>
+            <button id="scRefreshBtn" class="btn btn-outline" type="button" title="Làm mới danh sách"><i data-icon="refresh-cw" data-size="15"></i><span class="btn-label"> Làm mới</span></button>
+            <button id="scCreateBtn" class="btn btn-primary" type="button"><i data-icon="plus" data-size="16"></i> Tạo phiếu kiểm kho</button>
+          </div>
+        </div>
+        <div class="toolbar dm-filters">
+          <input id="scSearchList" type="search" placeholder="Tìm theo mã phiếu, tên hàng, ghi chú…" autocomplete="off">
+          <select id="scStatusFilter" title="Lọc theo trạng thái">
+            <option value="all">Tất cả trạng thái</option>
+            <option value="draft">Phiếu tạm</option>
+            <option value="completed">Đã cân bằng</option>
+            <option value="cancelled">Đã hủy</option>
+          </select>
+          <select id="scTimeFilter" title="Lọc theo thời gian">
+            <option value="today">Hôm nay</option>
+            <option value="7days">7 ngày qua</option>
+            <option value="month" selected>Tháng này</option>
+            <option value="custom">Tùy chỉnh</option>
+          </select>
+          <div id="scCustomDates" class="dm-custom-dates" hidden>
+            <input id="scFromDate" type="date" aria-label="Từ ngày">
+            <span class="muted">đến</span>
+            <input id="scToDate" type="date" aria-label="Đến ngày">
+          </div>
+        </div>
+        <div id="scSummaryBar" class="dm-summary-bar"></div>
+        <div class="card table-card">
+          <table class="tbl dm-list-tbl">
+            <thead>
+              <tr>
+                <th>Mã phiếu</th>
+                <th>Thời gian</th>
+                <th>Người kiểm</th>
+                <th class="num">Số món</th>
+                <th class="num">SL lệch tăng</th>
+                <th class="num">SL lệch giảm</th>
+                <th class="num">Giá trị lệch</th>
+                <th>Ghi chú</th>
+                <th class="ctr">Trạng thái</th>
+                <th class="ctr">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="scListTable"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Màn hình 2: Tạo / Sửa phiếu kiểm kho (2 cột ~70% / ~30%) -->
+      <div id="scEditorPane" hidden>
+        <div class="dm-editor-layout">
+          <div class="dm-col-left">
+            <div class="dm-editor-topbar">
+              <button id="scEditorBackBtn" class="btn btn-outline btn-sm" type="button"><i data-icon="arrow-left" data-size="15"></i> Quay lại</button>
+              <h2 id="scEditorTitle">Kiểm kho</h2>
+              <div class="dm-search-box sc-search-box">
+                <span class="dm-search-ico"><i data-icon="search" data-size="16"></i></span>
+                <input id="scProdSearch" type="search" placeholder="Tìm hàng theo mã, tên, mã lô hoặc quét mã vạch…" autocomplete="off">
+                <button id="scProdScanBtn" class="scan-btn" type="button" title="Quét mã vạch" aria-label="Quét mã vạch"><i data-icon="scan-barcode" data-size="19"></i></button>
+                <div id="scProdSuggest" class="dm-suggest" hidden></div>
+              </div>
+              <button id="scPickGroupBtn" class="btn btn-outline btn-sm" type="button" title="Nạp nhanh hàng loạt theo nhóm hàng"><i data-icon="layers" data-size="15"></i> Chọn theo nhóm</button>
+            </div>
+
+            <div class="sc-subbar">
+              <div class="sc-filter-tabs" id="scFilterTabs">
+                <button type="button" class="sc-ftab active" data-sc-tab="all">Tất cả <span id="scTabAll">0</span></button>
+                <button type="button" class="sc-ftab" data-sc-tab="match">Khớp <span id="scTabMatch">0</span></button>
+                <button type="button" class="sc-ftab" data-sc-tab="diff">Lệch <span id="scTabDiff">0</span></button>
+              </div>
+              <label class="sc-scan-mode" title="Khi bật, quét/chọn trùng mặt hàng (không phải hàng cân Kg) sẽ tự cộng +1 vào Thực tế">
+                <input id="scScanIncMode" type="checkbox">
+                <span>Cộng dồn +1 khi quét</span>
+              </label>
+            </div>
+
+            <div class="card dm-table-card">
+              <div class="dm-table-scroll">
+                <table class="tbl dm-edit-tbl sc-edit-tbl">
+                  <thead>
+                    <tr>
+                      <th class="dm-col-del"></th>
+                      <th class="dm-col-stt">STT</th>
+                      <th class="dm-col-code">Mã hàng</th>
+                      <th class="dm-col-name">Tên hàng</th>
+                      <th class="num sc-col-sys">Tồn kho</th>
+                      <th class="num sc-col-act">Thực tế</th>
+                      <th class="num sc-col-diff">SL lệch</th>
+                      <th class="num dm-col-val">Giá trị lệch</th>
+                    </tr>
+                  </thead>
+                  <tbody id="scLinesBody"></tbody>
+                </table>
+              </div>
+              <div id="scLinesEmpty" class="dm-empty-state">
+                <i data-icon="clipboard-check" data-size="34" data-class="ico-muted"></i>
+                <p>Chưa có mặt hàng nào trong phiếu kiểm kho.</p>
+                <span class="muted">Tìm mã/tên hàng, quét mã vạch hoặc bấm "+ Chọn theo nhóm" ở thanh trên để bắt đầu kiểm.</span>
+              </div>
+            </div>
+          </div>
+
+          <aside class="dm-col-right card">
+            <div class="dm-meta-list">
+              <div class="dm-meta-row"><span class="muted">Người kiểm</span><b id="scMetaCreator">—</b></div>
+              <div class="dm-meta-row"><span class="muted">Thời gian</span><span id="scMetaTime" class="dm-num">—</span></div>
+              <div class="dm-meta-row"><span class="muted">Mã phiếu</span><b id="scMetaCode" class="dm-num">KK00001</b></div>
+              <div class="dm-meta-row"><span class="muted">Trạng thái</span><span id="scMetaStatus"></span></div>
+            </div>
+
+            <div class="dm-totals-box">
+              <div class="dm-total-row">
+                <span>Số mặt hàng đã thêm</span>
+                <b id="scTotalItems" class="dm-num">0</b>
+              </div>
+              <div class="dm-total-row">
+                <span>Tổng SL thực tế</span>
+                <b id="scTotalActual" class="dm-num">0</b>
+              </div>
+              <div class="dm-total-row sc-inc-row">
+                <span>Lệch tăng (+)</span>
+                <b id="scTotalInc" class="dm-num">0 (0đ)</b>
+              </div>
+              <div class="dm-total-row sc-dec-row">
+                <span>Lệch giảm (-)</span>
+                <b id="scTotalDec" class="dm-num">0 (0đ)</b>
+              </div>
+              <div class="dm-total-row sc-net-row">
+                <span>Chênh lệch ròng</span>
+                <b id="scTotalNet" class="dm-num">0 (0đ)</b>
+              </div>
+            </div>
+
+            <div class="dm-note-box">
+              <label for="scVoucherNote">Ghi chú phiếu kiểm</label>
+              <textarea id="scVoucherNote" rows="3" placeholder="Ghi chú chung (VD: Kiểm kho định kỳ cuối tháng…)"></textarea>
+            </div>
+
+            <div class="dm-editor-actions">
+              <button id="scSaveDraftBtn" class="btn btn-outline dm-action-btn" type="button"><i data-icon="save" data-size="16"></i> Lưu tạm</button>
+              <button id="scCompleteBtn" class="btn btn-primary dm-action-btn" type="button"><i data-icon="check-circle" data-size="16"></i> Hoàn thành</button>
+            </div>
+            <p id="scStaffHint" class="dm-staff-hint" hidden></p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
     <!-- ===== ĐƠN HÀNG ===== -->
     <section id="view-orders" class="view" hidden>
       <div class="page-head">
@@ -843,6 +1000,7 @@
 <script src="js/app.js"></script>
 <script src="js/damage.js"></script>
 <script src="js/stockin.js"></script>
+<script src="js/stockcheck.js"></script>
 <script src="js/vendor/html5-qrcode.min.js"></script>
 <script src="js/pos.js"></script>
 <!-- Bong bóng hướng dẫn khi kéo xuống để làm mới ở tab Đơn hàng. -->

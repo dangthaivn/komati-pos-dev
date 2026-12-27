@@ -23,6 +23,7 @@ const ASSETS = [
   "./js/app.js",
   "./js/damage.js",
   "./js/stockin.js",
+  "./js/stockcheck.js",
   "./js/pos.js",
   "./js/vendor/html5-qrcode.min.js",
   "./firebase-config.js",
