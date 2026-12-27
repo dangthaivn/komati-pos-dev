@@ -295,14 +295,14 @@ function applyPermissions() {
 /* ---------- Điều hướng ---------- */
 function showView(name) {
   if (name === "more") { openMoreMenu(); return; }
-  const permMap = { dashboard: "dashboard", products: "products", damageReceipts: "products", orders: "orders", onlineOrders: "orders", preOrders: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
+  const permMap = { dashboard: "dashboard", products: "products", damageReceipts: "products", stockIns: "products", orders: "orders", onlineOrders: "orders", preOrders: "orders", shopSettings: "shopSettings", customers: "customers", employees: "employees", cashbook: "cashbook", print: "print", pos: "pos" };
   if (permMap[name] && !Auth.can(permMap[name])) { notify("Tài khoản này không có quyền xem mục này."); return; }
   currentView = name;
-  const activeTab = name === "damageReceipts" ? "products" : name;
+  const activeTab = (name === "damageReceipts" || name === "stockIns") ? "products" : name;
   $$(".view").forEach((v) => (v.hidden = v.id !== "view-" + name));
   $$(".nav-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === activeTab));
   $$(".bn-tab").forEach((b) => b.classList.toggle("active", b.dataset.view === activeTab));
-  ({ dashboard: renderDashboard, products: renderProducts, damageReceipts: () => window.renderDamageReceipts && window.renderDamageReceipts(), orders: renderOrders, onlineOrders: renderOnlineOrders, preOrders: renderPreOrders, shopSettings: renderShopSettings, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
+  ({ dashboard: renderDashboard, products: renderProducts, damageReceipts: () => window.renderDamageReceipts && window.renderDamageReceipts(), stockIns: () => window.renderStockIns && window.renderStockIns(), orders: renderOrders, onlineOrders: renderOnlineOrders, preOrders: renderPreOrders, shopSettings: renderShopSettings, customers: renderCustomers, employees: renderEmployees, cashbook: renderCashbook, print: renderPrintSettings, pos: renderPOS }[name] || (() => {}))();
   // Vào tab Bán hàng trên điện thoại: chỉ hiện phần tìm kiếm hàng hóa.
   if (name === "pos" && typeof setPosMobileView === "function") setPosMobileView("pick");
   window.scrollTo({ top: 0 });
@@ -1792,7 +1792,7 @@ function openStockInVoucher(restore) {
   }
   searchEl.focus();
 }
-$("#stockInVoucherBtn").addEventListener("click", () => openStockInVoucher());
+$("#stockInVoucherBtn").addEventListener("click", () => showView("stockIns"));
 
 /* ---------- Import / Xuất file hàng hóa ---------- */
 function downloadBlob(blob, filename) {

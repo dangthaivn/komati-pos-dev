@@ -58,6 +58,7 @@ const DB = (() => {
       categories: cats,
       products,
       customers,
+      suppliers: [],
       employees: [], // auth.js sẽ tạo tài khoản admin mặc định
       orders: [],
       preOrders: [], // đơn khách đặt trước, giao theo ngày hẹn (tab Đơn đặt hàng, v152-dev)
@@ -178,7 +179,7 @@ const DB = (() => {
     } catch (e) { console.warn("Firebase init lỗi:", e); return false; }
   }
   // Bỏ "preOrders" khỏi lần đọc ban đầu vì đã có listener onSnapshot riêng ở js/app.js.
-  const COLS = ["settings", "categories", "products", "customers", "employees", "orders", "cashEntries", "stockIns", "stockChecks", "damageReceipts", "activity"];
+  const COLS = ["settings", "categories", "products", "customers", "suppliers", "employees", "orders", "cashEntries", "stockIns", "stockChecks", "damageReceipts", "activity"];
   function fetchCollectionSnap(coll, loadFull) {
     if (coll === "activity") {
       return fs.collection("activity").orderBy("time", "desc").limit(100).get();
@@ -359,7 +360,7 @@ const DB = (() => {
     return {
       meta: { version: 1 },
       settings: seed().settings,
-      categories: [], products: [], customers: [], employees: [],
+      categories: [], products: [], customers: [], suppliers: [], employees: [],
       orders: [], preOrders: [], cashEntries: [], stockIns: [], stockChecks: [], damageReceipts: [], activity: [],
     };
   }
@@ -536,6 +537,10 @@ const DB = (() => {
       else push(`Phiếu chi ${x.category}${x.note ? " — " + x.note : ""}`, x.amount, "arrow-up-right", at(x));
     }
     for (const s of data.stockIns || []) {
+      if (Array.isArray(s.items)) {
+        if (s.status === "completed") push(`Nhập hàng ${s.code || ""} (${s.items.length} món)`, s.totalValue || 0, "package-plus", at(s));
+        continue;
+      }
       const p = s.productId ? byId("products", s.productId) : null;
       const unit = p && p.unit ? " " + p.unit : "";
       push(`Nhập kho ${s.qty}${unit} ${s.name}`, (s.qty || 0) * (s.cost || 0), "package-plus", at(s));
