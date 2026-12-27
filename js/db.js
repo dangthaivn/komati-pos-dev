@@ -64,6 +64,7 @@ const DB = (() => {
       cashEntries: [],
       stockIns: [],
       stockChecks: [],
+      damageReceipts: [],
       activity: [],
     };
   }
@@ -153,7 +154,7 @@ const DB = (() => {
 
   // ---- Firestore (khi đã cấu hình) ----
   const HISTORY_DAYS = 60;
-  const DATE_FILTERED_COLS = new Set(["orders", "cashEntries", "stockIns", "stockChecks"]);
+  const DATE_FILTERED_COLS = new Set(["orders", "cashEntries", "stockIns", "stockChecks", "damageReceipts"]);
   let fullHistoryLoaded = false;
   function cutoffDateStr(days = HISTORY_DAYS) {
     const d = new Date();
@@ -177,7 +178,7 @@ const DB = (() => {
     } catch (e) { console.warn("Firebase init lỗi:", e); return false; }
   }
   // Bỏ "preOrders" khỏi lần đọc ban đầu vì đã có listener onSnapshot riêng ở js/app.js.
-  const COLS = ["settings", "categories", "products", "customers", "employees", "orders", "cashEntries", "stockIns", "stockChecks", "activity"];
+  const COLS = ["settings", "categories", "products", "customers", "employees", "orders", "cashEntries", "stockIns", "stockChecks", "damageReceipts", "activity"];
   function fetchCollectionSnap(coll, loadFull) {
     if (coll === "activity") {
       return fs.collection("activity").orderBy("time", "desc").limit(100).get();
@@ -359,7 +360,7 @@ const DB = (() => {
       meta: { version: 1 },
       settings: seed().settings,
       categories: [], products: [], customers: [], employees: [],
-      orders: [], preOrders: [], cashEntries: [], stockIns: [], stockChecks: [], activity: [],
+      orders: [], preOrders: [], cashEntries: [], stockIns: [], stockChecks: [], damageReceipts: [], activity: [],
     };
   }
   // Đợi Firebase Auth xác định xong trạng thái đăng nhập (tài khoản đã lưu
@@ -456,7 +457,7 @@ const DB = (() => {
   async function loadFullHistory() {
     if (!fs) { fullHistoryLoaded = true; return false; }
     if (fullHistoryLoaded) return true;
-    const targets = ["orders", "cashEntries", "stockIns", "stockChecks"];
+    const targets = ["orders", "cashEntries", "stockIns", "stockChecks", "damageReceipts"];
     const snaps = await withTimeout(Promise.all(targets.map((c) => fs.collection(c).get())), 20000, "Tải lịch sử cũ quá lâu. Kiểm tra mạng rồi thử lại.");
     if (!store) store = emptyShell();
     targets.forEach((c, i) => {
